@@ -138,6 +138,24 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
 </section>
 
 <style>
+.team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:22px}
+.team div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.team b{display:block;font-size:18px}.team span{color:var(--teal);font-weight:700;font-size:14px}.team p{margin:8px 0 0;color:var(--muted);font-size:15px}
+@media(max-width:700px){.team{grid-template-columns:1fr}}
+</style>
+<section class="band" id="team" style="padding-top:0">
+  <div class="wrap">
+    <h2>Who you'll work with</h2>
+    <div class="team">
+      <div><b>Jeff Davidson</b><span>Founder · Investments</span><p>MTSU grad and active investor in fix-and-flips, BRRRR rentals and creative deal structures. Jeff runs the deal side and matches properties to buyers.</p></div>
+      <div><b>Joseph Hooper</b><span>Founder · Investor relations</span><p>Middle Tennessee native and U.S. Army veteran. Joseph works directly with our buyers from first alert to closing.</p></div>
+      <div><b>Jacob Myatt</b><span>Founder · Construction</span><p>Runs a Middle Tennessee remodeling crew and property management company. Jacob prices every repair scope you see.</p></div>
+      <div><b>Ryan Craig</b><span>Founder · Acquisitions</span><p>Ryan talks with homeowners and locks up the properties that end up on this list.</p></div>
+    </div>
+  </div>
+</section>
+
+<style>
 .join{background:var(--panel)}
 .join .wrap{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(28px,5vw,64px);align-items:start}
 .perks{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}
