@@ -1,0 +1,14 @@
+projects:
+  - name: Nashville Unlisted
+    environments:
+      - name: Production
+        services:
+          - type: web
+            runtime: static
+            name: nashville-unlisted
+            branch: main
+            buildCommand: echo "static site"
+            staticPublishPath: ./
+            domains:
+              - nashvilleunlisted.com
+              - www.nashvilleunlisted.com
