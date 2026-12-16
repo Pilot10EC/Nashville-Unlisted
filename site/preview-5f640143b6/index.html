@@ -59,7 +59,7 @@ header.top .wrap{display:flex;align-items:center;gap:24px;min-height:68px;paddin
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#top"><img src="/img/logo-teal-sm.png" alt="Nashville Unlisted — Think outside the listing" width="480" height="206"></a>
-    <nav class="links" aria-label="Sections"><a href="#values">Our values</a><a href="#how">How it works</a><a href="#offer-math">How offers work</a><a href="#team">Founders</a><a href="#faq">FAQ</a></nav>
+    <nav class="links" aria-label="Sections"><a href="#values">Our values</a><a href="#visit">Home visits</a><a href="#how">How it works</a><a href="#offer-math">How offers work</a><a href="#team">Founders</a><a href="#faq">FAQ</a></nav>
     <a class="tphone" href="tel:6159984244"><small>Call or text</small>(615) 998-4244</a>
   </div>
 </header>
@@ -99,11 +99,11 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
     <div class="htxt">
       <img class="hlogo" src="/img/logo-teal.png" alt="Nashville Unlisted — Think outside the listing" width="900" height="390">
       <img class="hphoto" src="https://images.unsplash.com/photo-1625602812206-5ec545ca1231?auto=format&fit=crop&w=900&q=70" alt="Two-story house with a front porch, flower baskets and a green lawn on a sunny day" width="900" height="560">
-      <p class="eyebrow">Honest, local cash buyers for all of Middle Tennessee</p>
+      <p class="eyebrow">Your neighbors in Middle Tennessee</p>
       <h1>Sell your Middle Tennessee house as-is. No listing, no fees.</h1>
-      <p class="sub">Local cash buyers. Get a fair written offer, see exactly how we got the number, and close on the day you choose.</p>
-      <ul class="hticks"><li>Fair as-is offer with the math shown</li><li>No repairs, no showings, no commissions</li><li>No pressure — you pick the closing date</li></ul>
-      <p class="hcall">Talk to a real person: <a href="tel:6159984244">(615) 998-4244</a></p>
+      <p class="sub">We live here too. We'll come to your home, sit down with you, and walk through your options, then put a fair written offer in your hands, with the math shown.</p>
+      <ul class="hticks"><li>Fair as-is offer with the math shown</li><li>No repairs, no showings, no commissions</li><li>We come to you — anywhere in Middle Tennessee</li><li>No pressure — you pick the closing date</li></ul>
+      <p class="hcall">Rather talk face to face? <a href="#visit">Set up a home visit</a> or call <a href="tel:6159984244">(615) 998-4244</a></p>
     </div>
     <form class="qcard" id="sellForm" novalidate data-kind="seller">
         <h2>Get your cash offer</h2>
@@ -157,6 +157,46 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
       <article class="vcard"><h3>Reputation</h3><p class="tagline">Our names are on this business, and we live here.</p><ul><li>Four local owners, listed by name below. You can call any of us.</li><li>We'd rather walk away from a deal than damage our good name in our own community.</li><li>Every transaction closes at a licensed, local title company, so your money is protected.</li></ul></article>
     </div>
     <div class="vpromise"><p>Our promise: straight answers, fair numbers and no games. If we ever fall short, call Jacob directly.</p><a class="btn go" href="#top">Get my honest offer</a></div>
+  </div>
+</section>
+
+<style>
+.visit{background:#fff}
+.visit .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:start}
+.vlist{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:16px}
+.vlist li{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:start}
+.vlist .n{width:40px;height:40px;border-radius:50%;background:#fbf3e6;border:2px solid #f2b705;display:grid;place-items:center;font-weight:800;color:#0f6b6b}
+.vlist b{display:block}.vlist span{color:var(--muted)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;padding:0;list-style:none}
+.opts li{background:#eaf4f3;color:#0b5151;border-radius:999px;padding:7px 14px;font-weight:600;font-size:15px}
+@media(max-width:860px){.visit .wrap{grid-template-columns:1fr}}
+</style>
+<section class="band visit" id="visit">
+  <div class="wrap">
+    <div>
+      <h2>We'll come to you</h2>
+      <p class="lede">All four of us live in Middle Tennessee. Selling a house is personal, especially when life gets hard, so we'd rather sit down with you in your own home than talk through a screen.</p>
+      <ul class="vlist">
+        <li><span class="n">1</span><div><b>Pick a time that works for you</b><span>Weekdays, evenings or Saturdays. Family is welcome to join.</span></div></li>
+        <li><span class="n">2</span><div><b>We visit and listen</b><span>About 30 to 45 minutes at your kitchen table. We hear what's going on and look at the house together.</span></div></li>
+        <li><span class="n">3</span><div><b>We talk through real solutions</b><span>Not every situation calls for a cash sale. We'll lay out your options honestly, including ones that don't involve us.</span></div></li>
+      </ul>
+      <ul class="opts" aria-label="Options we can talk through"><li>Cash offer, as-is</li><li>Fix up and list</li><li>List with a local agent</li><li>More time to decide</li></ul>
+    </div>
+    <form class="qcard" id="visitForm" novalidate>
+      <h2>Request a home visit</h2>
+      <div class="row2">
+        <label for="v_name">Your name<input id="v_name" name="name" required autocomplete="name"></label>
+        <label for="v_phone">Phone<input id="v_phone" name="phone" type="tel" required autocomplete="tel"></label>
+      </div>
+      <label for="v_addr" style="margin-top:12px">Property address<input id="v_addr" name="address" required autocomplete="street-address" placeholder="Street and city"></label>
+      <label for="v_when" style="margin-top:12px">Best time for a visit<select id="v_when" name="when"><option>Weekday morning</option><option>Weekday afternoon</option><option selected>Weekday evening</option><option>Saturday</option><option>Call me to set a time</option></select></label>
+      <label for="v_note" style="margin-top:12px">Anything we should know? (optional)<input id="v_note" name="note" placeholder="e.g. my mom's house, she'll be there too"></label>
+      <label class="cons" for="v_cons"><input type="checkbox" id="v_cons" name="sms_consent"> Text me to confirm the visit (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+      <button class="btn go" type="submit" style="width:100%;margin-top:14px">Request my home visit</button>
+      <p class="fine">Free, no obligation. We'll call to confirm a day and time.</p>
+      <div class="ok" role="status"></div>
+    </form>
   </div>
 </section>
 
@@ -229,7 +269,7 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
     <p class="lede">Three steps, no pressure. You can stop at any point.</p>
     <ol class="steps3">
       <li><h3>Tell us about the house</h3><p>Fill out the short form or call or text Ryan. It takes a couple of minutes.</p></li>
-      <li><h3>One quick walkthrough</h3><p>We visit once, when it suits you. No open houses, no strangers, no sign in the yard.</p></li>
+      <li><h3>We come to you</h3><p>One of us sits down with you at your kitchen table, sees the house and talks through your options. No open houses, no strangers, no sign in the yard.</p></li>
       <li><h3>Get your offer and pick a date</h3><p>You get a written offer with the math shown. If you accept, we close at a local title company on your timeline.</p></li>
     </ol>
   </div>
@@ -340,7 +380,7 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 <section class="band founders" id="team">
   <div class="wrap">
     <h2>Meet the founders</h2>
-    <p class="lede">Nashville Unlisted is owned and run by four Middle Tennesseans who between them cover construction, property management, investing and getting deals closed.</p>
+    <p class="lede">Nashville Unlisted is owned and run by four Middle Tennesseans. We live here, raise our families here and do business with our neighbors, which is why reputation matters so much to us.</p>
     <div class="grid4" id="founderList"></div>
   </div>
 </section>
@@ -381,9 +421,9 @@ footer p{margin:0 0 8px;font-size:14px;color:var(--muted)}
 </style>
 <section class="band cta">
   <div class="wrap">
-    <h2>Questions? Talk to Ryan directly.</h2>
-    <p class="lede" style="margin:0 auto">No call center and no pressure — just your options, laid out plainly.</p>
-    <div class="acts"><a class="btn go" href="tel:6159984244">Call (615) 998-4244</a><a class="btn ghost" href="sms:6159984244">Send a text</a><a class="btn ghost" href="#top">Get my offer</a></div>
+    <h2>Let's sit down and talk.</h2>
+    <p class="lede" style="margin:0 auto">We'll come to your home anywhere in Middle Tennessee. No call center, no pressure — just your neighbors, laying out your options plainly.</p>
+    <div class="acts"><a class="btn go" href="tel:6159984244">Call (615) 998-4244</a><a class="btn ghost" href="sms:6159984244">Send a text</a><a class="btn ghost" href="#visit">Request a home visit</a></div>
   </div>
 </section>
 <footer class="band">
@@ -432,7 +472,7 @@ const $=id=>document.getElementById(id);
 const money=n=>'$'+Math.round(n/1000).toLocaleString()+'K';
 const tick='<span class="chk"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5 5.5 10.5 11.5 3.5" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
 
-$('trust').innerHTML=[["Sell as-is","No repairs or cleaning"],["No fees","No commissions or closing costs"],["Your timeline","You pick the closing date"],["Local","Based in Madison, TN"]].map(t=>`<li>${tick}<div><b>${t[0]}</b>${t[1]}</div></li>`).join('');
+$('trust').innerHTML=[["Sell as-is","No repairs or cleaning"],["No fees","No commissions or closing costs"],["Your timeline","You pick the closing date"],["Local owners","We live in Middle Tennessee"]].map(t=>`<li>${tick}<div><b>${t[0]}</b>${t[1]}</div></li>`).join('');
 
 $('sitList').innerHTML=["Inherited house","Probate","Divorce","Relocating","Downsizing","Behind on payments","Foreclosure notice","Back taxes or liens","Major repairs needed","Foundation or roof problems","Fire or storm damage","Full of belongings","Code violations","Tired landlord","Problem tenants","Vacant house"].map(s=>`<li>${s}</li>`).join('');
 
@@ -498,6 +538,24 @@ function hook(f){
   f.addEventListener('input',e=>e.target.classList.remove('bad'));
 }
 document.querySelectorAll('form[data-kind]').forEach(hook);
+
+const vf=$('visitForm');
+vf.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(invalid(vf))return;
+  const d=Object.fromEntries(new FormData(vf)),ok=vf.querySelector('.ok'),b=vf.querySelector('button[type=submit]');
+  const payload={name:d.name,phone:d.phone,address:d.address,sms_consent:!!d.sms_consent,notes:`Home visit requested: ${d.when}.${d.note?' '+d.note:''}`};
+  b.disabled=true;b.textContent='Sending…';
+  try{
+    const r=await fetch(API+'/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    if(!r.ok)throw new Error();
+    ok.innerHTML=`<b>Thank you, ${esc(d.name.split(' ')[0])}.</b><div>We'll call you shortly to set a ${esc(d.when.toLowerCase().replace('call me to set a time','time'))} visit.</div>`;vf.reset();
+  }catch(_){
+    ok.innerHTML=`<b>Our form hit a snag.</b><div>Tap below to send your request straight to Ryan.</div>${fallback(['Home visit request',`Name: ${d.name}`,`Address: ${d.address}`,`Phone: ${d.phone}`,`Best time: ${d.when}`])}`;
+  }
+  ok.classList.add('show');b.disabled=false;b.textContent='Request my home visit';
+});
+vf.addEventListener('input',e=>e.target.classList.remove('bad'));
 
 // ---- photo estimator ----
 $('estHow').innerHTML=[["Photos in","Kitchen, baths, roof, outside and anything that needs work"],["AI estimate out","Each issue it sees, the likely fix and a cost range"],["Real person follow-up","Jacob reviews it and gets you a written offer"]].map(t=>`<li>${tick}<div><b>${t[0]}</b><span>${t[1]}</span></div></li>`).join('');
