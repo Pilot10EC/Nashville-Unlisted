@@ -94,10 +94,14 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 .cons{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13px;color:var(--muted);margin-top:12px}
 .cons input{width:20px;height:20px;min-height:0;flex:none;margin-top:1px;accent-color:#0f6b6b}
 </style>
-<section class="band hero" id="top">
+<style>
+.logoband{background:#fbf3e6;padding:clamp(20px,3.5vw,48px) max(5vw,16px) clamp(8px,1.5vw,20px)}
+.logoband img{display:block;width:100%;max-width:1180px;height:auto;margin:0 auto}
+</style>
+<div class="logoband" id="top"><img src="/img/logo-teal.png" alt="Nashville Unlisted — Think outside the listing" width="900" height="390"></div>
+<section class="band hero">
   <div class="wrap">
     <div class="htxt">
-      <img class="hlogo" src="/img/logo-teal.png" alt="Nashville Unlisted — Think outside the listing" width="900" height="390">
       <img class="hphoto" src="https://images.unsplash.com/photo-1625602812206-5ec545ca1231?auto=format&fit=crop&w=900&q=70" alt="Two-story house with a front porch, flower baskets and a green lawn on a sunny day" width="900" height="560">
       <p class="eyebrow">Your neighbors in Middle Tennessee</p>
       <h1>Sell your Middle Tennessee house as-is. No listing, no fees.</h1>
@@ -444,7 +448,7 @@ footer p{margin:0 0 8px;font-size:14px;color:var(--muted)}
 .eyebrow{color:#b5651d}
 .hcall a{color:#0f6b6b}
 .hphoto{display:none}
-.hlogo{display:block;width:min(600px,100%);height:auto;margin:0 0 22px -1%}
+
 @media(max-width:860px){
   .hero{background-image:none}
   .hero::before{background:none}
