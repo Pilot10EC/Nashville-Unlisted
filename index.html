@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nashville Unlisted</title>
-<meta name="claude:search" content="Nashville Unlisted is a simple, trustworthy home buying website for Nashville and Middle Tennessee. Homeowners request a cash offer with a short form and can see how offers are calculated; investors can join a buyers list for off-market deals. Clean white layout with house photos, teal accents, step-by-step process, comparison table and FAQ, like a local we-buy-houses company site.">
-<meta name="description" content="Sell your Nashville house as-is, without listing it. Local cash buyer in Middle Tennessee — no fees, you pick the closing date, and the offer math is shown in writing.">
+<meta name="claude:search" content="Nashville Unlisted is a simple, trustworthy home buying website for all of Middle Tennessee. Homeowners request a cash offer with a short form and can see how offers are calculated; investors can join a buyers list for off-market deals. Clean white layout with house photos, teal accents, step-by-step process, comparison table and FAQ, like a local we-buy-houses company site.">
+<meta name="description" content="Sell your house anywhere in Middle Tennessee as-is, without listing it. Local cash buyer — no fees, you pick the closing date, and the offer math is shown in writing.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -82,8 +82,8 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 <section class="band hero" id="top">
   <div class="wrap">
     <div>
-      <h1>Sell your Nashville house as-is. No listing, no fees.</h1>
-      <p class="sub">We're local cash buyers. Get a fair written offer, see exactly how we got the number, and close on the day you choose.</p>
+      <h1>Sell your Middle Tennessee house as-is. No listing, no fees.</h1>
+      <p class="sub">We buy houses all over Middle Tennessee, from Clarksville to Columbia. Get a fair written offer, see exactly how we got the number, and close on the day you choose.</p>
       <form class="qcard" id="sellForm" novalidate data-kind="seller">
         <h2>Get your cash offer</h2>
         <div class="row2">
@@ -146,7 +146,7 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
   <div class="wrap">
     <div>
       <h2>We buy in any situation, in any condition</h2>
-      <p class="lede">You don't need to clean, fix or explain anything. These are some of the situations we help with around Nashville.</p>
+      <p class="lede">You don't need to clean, fix or explain anything. These are some of the situations we help with across Middle Tennessee.</p>
     </div>
     <ul class="chips" id="sitList"></ul>
   </div>
@@ -229,12 +229,12 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 
 <style>
 .areas{background:var(--soft);padding-block:36px}
-.areas .wrap{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:baseline}
+
 .areas h3{margin:0 12px 0 0;font-size:18px}
-.areas span{color:var(--muted);font-size:15px}
+.areas .wrap{display:grid;gap:18px}.counties{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px 28px}.counties div{font-size:15px;color:var(--muted)}.counties b{display:block;color:var(--ink);font-size:16px}
 </style>
 <section class="band areas" aria-label="Areas we buy in">
-  <div class="wrap"><h3>Where we buy</h3><span id="areaList"></span></div>
+  <div class="wrap"><div><h3>Where we buy: all of Middle Tennessee</h3><p class="lede" style="font-size:15px;margin:4px 0 0">Don't see your town? We probably still buy there — just ask.</p></div><div class="counties" id="areaList"></div></div>
 </section>
 
 <style>
@@ -301,7 +301,7 @@ footer p{margin:0 0 8px;font-size:14px;color:var(--muted)}
 </section>
 <footer class="band">
   <div class="wrap">
-    <div><p style="font-weight:800;font-size:18px;color:var(--ink)">Nashville Unlisted</p><p>Buying houses as-is in Nashville and Middle Tennessee.</p><p>Call or text <a href="tel:6156129510">(615) 612-9510</a></p><p>© 2026 Nashville Unlisted</p></div>
+    <div><p style="font-weight:800;font-size:18px;color:var(--ink)">Nashville Unlisted</p><p>Buying houses as-is across Middle Tennessee.</p><p>Call or text <a href="tel:6156129510">(615) 612-9510</a></p><p>© 2026 Nashville Unlisted</p></div>
     <div><p>We are real estate investors, not licensed real estate agents, and we do not list homes. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Nashville Unlisted may call or text you about your property or about deals. Message and data rates may apply. Reply STOP to opt out.</p><p>Photos by Ian MacDonald and Milivoj Kuhar on Unsplash.</p></div>
   </div>
 </footer>
@@ -322,7 +322,7 @@ $('cmp').innerHTML='<thead><tr><th></th><th>Listing with an agent</th><th class=
 
 $('promise').innerHTML=[["The math, in writing","Every offer shows the value after repairs, the repair estimate and our costs."],["Nothing taken out","No commissions or closing costs. The written number is what you get, minus any mortgage or lien payoff."],["Up front about assignment","Sometimes another investor closes instead of us. We say so in writing before you sign, and your price and date don't change."],["No pressure","No \"today only\" offers. Take your time and get other offers if you like."]].map(p=>`<li>${tick}<b>${p[0]}</b><span>${p[1]}</span></li>`).join('');
 
-$('areaList').textContent=["Nashville","Madison","Goodlettsville","Hendersonville","Gallatin","Old Hickory","Hermitage","Donelson","Antioch","Mt. Juliet","Lebanon","Murfreesboro","Smyrna","La Vergne","Franklin","Brentwood","Spring Hill","Clarksville","White House","Springfield"].join(' · ');
+$('areaList').innerHTML=[["Davidson","Nashville, Madison, Antioch, Hermitage, Donelson, Old Hickory, Goodlettsville, Bellevue"],["Sumner","Hendersonville, Gallatin, Portland, White House, Westmoreland"],["Wilson","Mt. Juliet, Lebanon, Watertown"],["Rutherford","Murfreesboro, Smyrna, La Vergne, Eagleville"],["Williamson","Franklin, Brentwood, Spring Hill, Fairview, Thompson's Station"],["Maury","Columbia, Spring Hill, Mt. Pleasant"],["Montgomery","Clarksville"],["Robertson","Springfield, Greenbrier, Coopertown"],["Cheatham & Dickson","Ashland City, Kingston Springs, Dickson, Pegram"],["Bedford, Coffee & beyond","Shelbyville, Tullahoma, Manchester, Cookeville and more"]].map(c=>`<div><b>${c[0]} County</b>${c[1]}</div>`).join('').replace('Bedford, Coffee &amp; beyond County','Bedford, Coffee and beyond').replace('beyond County','beyond');
 
 const arv=$('c_arv'),rep=$('c_rep'),cond=$('c_cond');
 function calc(){
