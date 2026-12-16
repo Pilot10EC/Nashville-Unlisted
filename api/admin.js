@@ -45,7 +45,7 @@ const tries = new Map();
 
 function shell(title, body, user, tab = '') {
   const nav = (href, label, key) => `<a href="${href}" class="${tab === key ? 'on' : ''}">${label}</a>`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · ${BRAND}</title>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="https://nashvilleunlisted.com/img/favicon-64.png"><title>${esc(title)} · ${BRAND}</title>
 <style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1c2629;background:#f3f6f6}
 header{background:#0f6b6b;color:#fff;padding:0 16px;display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;min-height:56px;position:sticky;top:0;z-index:5}header a{color:#fff;text-decoration:none;font-weight:600;padding:14px 0;opacity:.88}header a:hover,header a.on{opacity:1;box-shadow:inset 0 -3px 0 #f2b705}header .me{margin-left:auto;font-size:13px;opacity:.85}
 main{max-width:1200px;margin:0 auto;padding:20px 16px 70px}h1{font-size:24px;margin:.2em 0 .6em}h2{font-size:18px;margin:1.6em 0 .6em}
@@ -114,7 +114,7 @@ export function adminRouter(d) {
 
   // ---------- login ----------
   const userCount = async () => (await q('select count(*)::int n from users')).rows[0].n;
-  const loginPage = (msg = '', first = false, next = '') => shell('Log in', `<div class="card" style="max-width:420px;margin:8vh auto"><h1>${BRAND}</h1><p class="muted">${first ? 'First-time setup: create your login. Enter the ADMIN_PASSWORD from Render as the setup code.' : 'Log in to see your leads and investors.'}</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
+  const loginPage = (msg = '', first = false, next = '') => shell('Log in', `<div class="card" style="max-width:420px;margin:8vh auto"><img src="https://nashvilleunlisted.com/img/logo-teal-sm.png" alt="${BRAND}" style="width:100%;height:auto;display:block;margin-bottom:8px"><p class="muted">${first ? 'First-time setup: create your login. Enter the ADMIN_PASSWORD from Render as the setup code.' : 'Log in to see your leads and investors.'}</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
     <form method="post" action="/admin/login${next ? `?next=${encodeURIComponent(next)}` : ''}" style="display:grid;gap:12px">${first ? '<label>Your name<input name="name" required autocomplete="name"></label>' : ''}<label>Email<input name="email" type="email" required autocomplete="username"></label><label>${first ? 'Setup code' : 'Password'}<input name="password" type="password" required autocomplete="${first ? 'off' : 'current-password'}"></label>${first ? '<label>Choose your password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label>' : ''}<button>${first ? 'Create my login' : 'Log in'}</button></form></div>`);
 
   r.get('/login', async (req, res) => res.send(loginPage('', (await userCount()) === 0, String(req.query.next || ''))));

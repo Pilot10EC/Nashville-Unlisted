@@ -165,7 +165,7 @@ export function page(title, body) {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · ${BRAND}</title>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700;800&display=swap" rel="stylesheet">
 <style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font:17px/1.6 "Public Sans",system-ui,sans-serif;color:#1c2629;background:#fff}main{max-width:860px;margin:0 auto;padding:32px 16px 64px}h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:.2em 0}h2{font-size:21px;margin:1.4em 0 .4em}a{color:#0f6b6b}.crumb,.lede,.fine{color:#4d5b5e}.fine{font-size:13px}.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}.nums div{background:#f3f6f6;border-radius:12px;padding:14px;color:#4d5b5e;font-size:14px}.nums b{display:block;font-size:24px;color:#1c2629}.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:18px 0}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px}.cta{background:#0f6b6b;color:#fff;border-radius:12px;padding:16px 18px;margin:24px 0}.cta a{color:#fff;font-weight:700}</style>
-</head><body><main>${body}</main></body></html>`;
+<link rel="icon" href="https://nashvilleunlisted.com/img/favicon-64.png"></head><body><header style="background:#fff;border-bottom:3px solid #f2b705;padding:10px 16px"><a href="${DEALS}"><img src="https://nashvilleunlisted.com/img/logo-teal-sm.png" alt="Nashville Unlisted" style="height:72px;width:auto;display:block;margin:0 auto"></a></header><main>${body}</main></body></html>`;
 }
 
 // ---- inbound SMS from Twilio ----
