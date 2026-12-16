@@ -403,7 +403,7 @@ function hook(f){
 document.querySelectorAll('form[data-kind]').forEach(hook);
 
 // ---- photo estimator ----
-$('estHow').innerHTML=[["Photos in","Kitchen, baths, roof, outside and anything that needs work"],["AI estimate out","Each issue it sees, the likely fix and a cost range"],["Real person follow-up","Ryan reviews it and gets you a written offer"]].map(t=>`<li>${tick}<div><b>${t[0]}</b><span>${t[1]}</span></div></li>`).join('');
+$('estHow').innerHTML=[["Photos in","Kitchen, baths, roof, outside and anything that needs work"],["AI estimate out","Each issue it sees, the likely fix and a cost range"],["Real person follow-up","Jacob reviews it and gets you a written offer"]].map(t=>`<li>${tick}<div><b>${t[0]}</b><span>${t[1]}</span></div></li>`).join('');
 const ef=$('estForm'),fin=$('e_photos'),drop=$('drop'),msg=$('estMsg'),res=$('estRes'),ebtn=$('estBtn');
 let shots=[];
 async function shrink(file){
@@ -437,13 +437,13 @@ ef.addEventListener('submit',async e=>{
     if(!r.ok)throw new Error(j.error||'Request failed');
     const est=j.estimate;
     if(est&&est.items&&est.items.length){
-      res.innerHTML=`<div class="top">Estimated repairs<b>${money(est.total_low)} – ${money(est.total_high)}</b>${esc(est.summary)}</div><ul>${est.items.map(i=>`<li><strong>${esc(i.area)}: ${esc(i.work)}</strong><strong>${money(i.low)}–${money(i.high)}</strong><span>${esc(i.finding)}</span></li>`).join('')}</ul><div class="foot">${est.not_visible&&est.not_visible.length?`Not visible in your photos: ${esc(est.not_visible.join('; '))}. `:''}This is an AI estimate for planning, not an inspection or an offer. Ryan will review it and follow up with a written offer.</div>`;
+      res.innerHTML=`<div class="top">Estimated repairs<b>${money(est.total_low)} – ${money(est.total_high)}</b>${esc(est.summary)}</div><ul>${est.items.map(i=>`<li><strong>${esc(i.area)}: ${esc(i.work)}</strong><strong>${money(i.low)}–${money(i.high)}</strong><span>${esc(i.finding)}</span></li>`).join('')}</ul><div class="foot">${est.not_visible&&est.not_visible.length?`Not visible in your photos: ${esc(est.not_visible.join('; '))}. `:''}This is an AI estimate for planning, not an inspection or an offer. Jacob will review it and follow up with a written offer.</div>`;
       res.classList.add('show');
       const mid=Math.round((est.total_low+est.total_high)/2/2500)*2500;
       rep.value=Math.min(150000,mid);cond.value='';calc();
       msg.innerHTML=`<b>We plugged this into the offer calculator below.</b> <a href="#offer-math">See how it affects your offer</a>`;
     }else{
-      msg.innerHTML=`<b>Got your photos, thank you.</b><div>Ryan will review them and get back to you with a repair estimate and offer${j.texted?' — watch for a text from us':''}.</div>`;
+      msg.innerHTML=`<b>Got your photos, thank you.</b><div>Jacob will review them and get back to you with a repair estimate and offer${j.texted?' — watch for a text from us':''}.</div>`;
     }
     msg.classList.add('show');
   }catch(err){

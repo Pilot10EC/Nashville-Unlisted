@@ -3,7 +3,7 @@ import multer from 'multer';
 import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, money } from './ai.js';
 import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND } from './notify.js';
-import { adminRouter, esc } from './admin.js';
+import { adminRouter, esc, logActivity, digest } from './admin.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -51,7 +51,8 @@ const FOLLOWUPS = [
 ];
 
 async function afterSellerSaved(s, extraLines = []) {
-  const link = API ? `${API}/admin/seller/${s.id}` : '';
+  await logActivity({ sellerId: s.id, kind: 'Lead came in', body: [`From the ${s.source}`, ...extraLines].join('\n') });
+  const link = API ? `${API}/admin/lead/${s.id}` : '';
   await alertEmail(`New seller lead: ${s.address}`, [
     `Address: ${s.address}`, `Phone: ${s.phone || '-'}`, s.name && `Name: ${s.name}`, s.email && `Email: ${s.email}`,
     `Source: ${s.source}`, s.notes && `Notes: ${s.notes}`, ...extraLines, link && `\nOpen in admin: ${link}`,
@@ -68,7 +69,7 @@ app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10,
     const address = clean(b.address, 200), phone = clean(b.phone, 40);
     if (!address || !normalizePhone(phone)) return res.status(400).json({ error: 'Please enter the property address and a valid phone number.' });
     const { rows: [s] } = await q(
-      `insert into sellers (source, address, phone, name, email, notes, sms_consent) values ('form',$1,$2,$3,$4,$5,$6) returning *`,
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at) values ('website form',$1,$2,$3,$4,$5,$6, now()) returning *`,
       [address, phone, clean(b.name, 100), clean(b.email, 200), clean(b.notes, 2000), yes(b.sms_consent)]);
     res.json({ ok: true, id: s.id, texted: s.sms_consent && smsReady() });
     afterSellerSaved(s).catch(e => console.error(e));
@@ -87,7 +88,7 @@ app.post('/api/estimate', limit('est', 6, 3600e3), upload.array('photos', 8), as
     if (!images.length) return res.status(400).json({ error: "We couldn't read those photos. Try JPG or PNG files." });
     const facts = { 'Square feet': clean(b.sqft, 10), Bedrooms: clean(b.beds, 5), Bathrooms: clean(b.baths, 5), 'Year built': clean(b.year, 6), 'Homeowner notes': clean(b.notes, 1500) };
     const { rows: [s] } = await q(
-      `insert into sellers (source, address, phone, name, email, notes, sms_consent) values ('photo estimator',$1,$2,$3,$4,$5,$6) returning *`,
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at) values ('photo estimator',$1,$2,$3,$4,$5,$6, now()) returning *`,
       [address, phone, clean(b.name, 100), clean(b.email, 200), [facts['Homeowner notes'], b.sqft && `${b.sqft} sq ft`, b.beds && `${b.beds} bd`, b.baths && `${b.baths} ba`, b.year && `built ${b.year}`].filter(Boolean).join(' · '), yes(b.sms_consent)]);
     for (const img of images) await q('insert into seller_photos (seller_id, mime, data) values ($1,$2,$3)', [s.id, 'image/jpeg', img]);
 
@@ -183,7 +184,10 @@ app.post('/api/sms/inbound', express.urlencoded({ extended: false }), async (req
     } else if (s && !s.replied_at) {
       await q(`update sellers set replied_at = now(), status = case when status = 'new' then 'replied' else status end where id = $1`, [s.id]);
     }
-    await alertEmail(`${stop ? 'Opt-out' : 'Text reply'} from ${from}`, [s ? `Seller: ${s.address}` : 'Not matched to a seller lead', `Message: ${body}`, s && API && `Open: ${API}/admin/seller/${s.id}`]);
+    if (s && !stop) {
+      await q('update sellers set next_followup_at = now() where id = $1 and status <> all($2)', [s.id, ['closed', 'dead']]);
+    }
+    await alertEmail(`${stop ? 'Opt-out' : 'Text reply'} from ${from}`, [s ? `Seller: ${s.address}` : 'Not matched to a seller lead', `Message: ${body}`, s && API && `Open: ${API}/admin/lead/${s.id}`]);
   } catch (e) { console.error('inbound', e); }
 });
 
@@ -207,4 +211,5 @@ const port = process.env.PORT || 10000;
 migrate().then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
+  setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
 }).catch(e => { console.error('migration failed', e); process.exit(1); });

@@ -68,6 +68,32 @@ export async function migrate() {
       mime text not null,
       data bytea not null
     );
+    create table if not exists users (
+      id serial primary key,
+      created_at timestamptz not null default now(),
+      name text not null,
+      email text not null,
+      pass_hash text not null
+    );
+    create unique index if not exists users_email_uq on users (lower(email));
+    create table if not exists activities (
+      id serial primary key,
+      created_at timestamptz not null default now(),
+      seller_id int references sellers(id) on delete cascade,
+      buyer_id int references buyers(id) on delete cascade,
+      user_name text,
+      kind text not null,
+      body text
+    );
+    create index if not exists activities_seller on activities (seller_id, created_at);
+    create table if not exists settings (key text primary key, value text);
+    alter table sellers add column if not exists next_followup_at timestamptz;
+    alter table sellers add column if not exists last_contacted_at timestamptz;
+    alter table sellers add column if not exists assigned_to text;
+    alter table sellers add column if not exists motivation text;
+    alter table sellers add column if not exists timeline text;
+    alter table sellers add column if not exists asking_price text;
+    alter table buyers add column if not exists notes text;
     create table if not exists messages (
       id serial primary key,
       created_at timestamptz not null default now(),

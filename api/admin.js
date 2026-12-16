@@ -4,93 +4,331 @@ import { q } from './db.js';
 import { API, BRAND } from './notify.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const $ = n => (n || n === 0) && !isNaN(+n) ? '$' + Math.round(+n).toLocaleString('en-US') : (n || '');
-const dt = d => d ? new Date(d).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-const STATUSES = ['new', 'replied', 'contacted', 'walkthrough set', 'offer made', 'under contract', 'closed', 'dead'];
+const $ = n => (n || n === 0) && !isNaN(+n) && String(n).trim() !== '' ? '$' + Math.round(+n).toLocaleString('en-US') : (n || '');
+const TZ = 'America/Chicago';
+const dt = d => d ? new Date(d).toLocaleString('en-US', { timeZone: TZ, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+const day = d => d ? new Date(d).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' }) : '';
+const ago = d => { if (!d) return ''; const m = Math.round((Date.now() - new Date(d)) / 60000); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+const ymd = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const hourCT = d => +new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', hour12: false }).format(d) % 24;
+// "YYYY-MM-DD" in Central time -> 9:00am Central that day
+function centralMorning(dateStr) {
+  const [y, m, dd] = dateStr.split('-').map(Number);
+  for (const off of [5, 6]) { const t = new Date(Date.UTC(y, m - 1, dd, 9 + off)); if (ymd(t) === dateStr && hourCT(t) === 9) return t; }
+  return new Date(Date.UTC(y, m - 1, dd, 15));
+}
+const startOfToday = () => new Date(centralMorning(ymd(new Date())).getTime() - 9 * 3600e3);
+const plusDays = n => centralMorning(ymd(new Date(Date.now() + n * 864e5)));
+
+export const OPEN = ['new', 'replied', 'contacted', 'walkthrough set', 'offer made', 'under contract', 'nurture'];
+export const STATUSES = [...OPEN, 'closed', 'dead'];
+const SOURCES = ['website form', 'photo estimator', 'phone call', 'text', 'referral', 'driving for dollars', 'mailer', 'other'];
+const KINDS = ['Call', 'Text', 'Voicemail', 'Email', 'Walkthrough', 'Offer sent', 'Note'];
 const STRATS = ['Fix and flip', 'Buy and hold', 'BRRRR', 'New construction / lots', 'Wholesale'];
 const CAPS = { 'Under $150K': 150000, '$150K–$250K': 250000, '$250K–$400K': 400000, '$400K+': Infinity };
 
-function auth(req, res, next) {
-  const pw = process.env.ADMIN_PASSWORD;
-  if (!pw) return res.status(503).send('Admin is off until ADMIN_PASSWORD is set on Render.');
-  const [type, val] = (req.get('authorization') || '').split(' ');
-  if (type === 'Basic' && val) {
-    const [, pass] = Buffer.from(val, 'base64').toString().split(/:(.*)/s);
-    const a = Buffer.from(pass || ''), b = Buffer.from(pw);
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
-  }
-  res.set('WWW-Authenticate', `Basic realm="${BRAND} admin"`).status(401).send('Sign in required.');
+// ---------- auth ----------
+const hashPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`; };
+const checkPw = (pw, stored) => { const [salt, h] = String(stored).split(':'); if (!salt || !h) return false; const a = crypto.scryptSync(pw, salt, 64), b = Buffer.from(h, 'hex'); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+const secret = () => process.env.SESSION_SECRET || crypto.createHash('sha256').update('nu:' + (process.env.ADMIN_PASSWORD || '')).digest('hex');
+const sign = v => crypto.createHmac('sha256', secret()).update(v).digest('base64url');
+const makeCookie = uid => { const v = `${uid}.${Date.now() + 30 * 864e5}`; return `${v}.${sign(v)}`; };
+function readCookie(req) {
+  const m = (req.get('cookie') || '').match(/(?:^|;\s*)nu_s=([^;]+)/); if (!m) return null;
+  const [uid, exp, sig] = decodeURIComponent(m[1]).split('.'); const v = `${uid}.${exp}`, good = sign(v);
+  if (!sig || sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null;
+  return +exp > Date.now() ? +uid : null;
+}
+const secure = () => process.env.NODE_ENV === 'development' ? '' : ' Secure;';
+const setCookie = (res, val, maxAge) => res.set('Set-Cookie', `nu_s=${val}; Path=/admin; HttpOnly;${secure()} SameSite=Lax; Max-Age=${maxAge}`);
+const tries = new Map();
+
+function shell(title, body, user, tab = '') {
+  const nav = (href, label, key) => `<a href="${href}" class="${tab === key ? 'on' : ''}">${label}</a>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · ${BRAND}</title>
+<style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1c2629;background:#f3f6f6}
+header{background:#0f6b6b;color:#fff;padding:0 16px;display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;min-height:56px;position:sticky;top:0;z-index:5}header a{color:#fff;text-decoration:none;font-weight:600;padding:14px 0;opacity:.88}header a:hover,header a.on{opacity:1;box-shadow:inset 0 -3px 0 #f2b705}header .me{margin-left:auto;font-size:13px;opacity:.85}
+main{max-width:1200px;margin:0 auto;padding:20px 16px 70px}h1{font-size:24px;margin:.2em 0 .6em}h2{font-size:18px;margin:1.6em 0 .6em}
+.card{background:#fff;border:1px solid #dfe6e6;border-radius:12px;padding:16px;margin-bottom:16px}.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:#fff}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e6ecec;vertical-align:top}th{font-size:12px;color:#4d5b5e;font-weight:600}tr.click:hover td{background:#f7fbfb}
+a{color:#0f6b6b}.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#e6ecec;white-space:nowrap}.on{background:#d5efe9;color:#0b5151}.off,.late{background:#fbe3dc;color:#8f241e}.due{background:#fff1c2;color:#6b5200}
+input,select,textarea{font:15px system-ui,sans-serif;padding:8px 10px;border:1px solid #cfd8d8;border-radius:8px;width:100%;min-height:42px;background:#fff}textarea{min-height:80px}label{display:grid;gap:4px;font-weight:600;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}button,.btn{background:#0f6b6b;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;font-size:15px;min-height:42px}.btn2{background:#fff;color:#0f6b6b;border:1px solid #0f6b6b}.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}.muted{color:#4d5b5e}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}.kpis a{display:block;background:#fff;border:1px solid #dfe6e6;border-radius:12px;padding:14px;text-decoration:none;color:#4d5b5e;font-size:13px}.kpis b{display:block;font-size:28px;color:#1c2629;line-height:1.1}.kpis .red b{color:#b8322a}.kpis .yel b{color:#8a6a00}
+.pipe{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}.pipe a{background:#fff;border:1px solid #dfe6e6;border-radius:999px;padding:6px 12px;text-decoration:none;color:#1c2629;font-size:13px}.pipe a b{margin-left:5px}
+.tl{list-style:none;margin:0;padding:0}.tl li{padding:10px 0;border-bottom:1px solid #e6ecec}.tl .k{font-weight:700}.tl .w{font-size:12px;color:#4d5b5e}.tl div{white-space:pre-line}
+.quick{display:flex;gap:6px;flex-wrap:wrap}.quick label{display:flex;align-items:center;gap:6px;font-weight:500;border:1px solid #cfd8d8;border-radius:999px;padding:6px 12px;background:#fff;cursor:pointer}.quick input{width:auto;min-height:0;margin:0}
+.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}@media(max-width:860px){.two{grid-template-columns:1fr}}
+@media(max-width:640px){.hide-sm{display:none}}</style>
+</head><body>${user ? `<header>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
 }
 
-function shell(title, body) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)} · Admin</title>
-<style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#1c2629;background:#f3f6f6}header{background:#0f6b6b;color:#fff;padding:12px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}header a{color:#fff;text-decoration:none;font-weight:700}main{max-width:1200px;margin:0 auto;padding:20px 16px 60px}h1{font-size:24px;margin:.2em 0 .6em}h2{font-size:18px;margin:1.6em 0 .5em}.card{background:#fff;border:1px solid #dfe6e6;border-radius:12px;padding:16px;margin-bottom:16px}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:#fff}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e6ecec;vertical-align:top}th{font-size:13px;color:#4d5b5e}a{color:#0f6b6b}.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#e6ecec}.on{background:#d5efe9;color:#0b5151}.off{background:#fbe3dc;color:#8f241e}input,select,textarea{font:15px system-ui,sans-serif;padding:8px 10px;border:1px solid #cfd8d8;border-radius:8px;width:100%;min-height:40px}textarea{min-height:90px}label{display:grid;gap:4px;font-weight:600;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}button,.btn{background:#0f6b6b;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;font-size:15px}.btn2{background:#fff;color:#0f6b6b;border:1px solid #0f6b6b}.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px}.muted{color:#4d5b5e}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}</style>
-</head><body><header><a href="/admin">${BRAND} admin</a><a href="/admin">Leads</a><a href="/admin/buyers">Buyers</a><a href="/admin/deals">Deals</a></header><main>${body}</main></body></html>`;
+function fuBadge(s) {
+  if (!OPEN.includes(s.status)) return '';
+  if (!s.next_followup_at) return '<span class="pill late">No follow-up set</span>';
+  const t = new Date(s.next_followup_at);
+  if (t < startOfToday()) return `<span class="pill late">Overdue · ${day(t)}</span>`;
+  if (ymd(t) === ymd(new Date())) return '<span class="pill due">Due today</span>';
+  return `<span class="pill">${day(t)}</span>`;
+}
+
+function followupPicker(name = 'next', def = '1') {
+  const opts = [['0', 'Later today'], ['1', 'Tomorrow'], ['3', '3 days'], ['7', '1 week'], ['14', '2 weeks'], ['30', '1 month'], ['90', '3 months']];
+  return `<div class="quick">${opts.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}" ${v === def ? 'checked' : ''}>${l}</label>`).join('')}<label><input type="radio" name="${name}" value="date">On <input type="date" name="${name}_date" style="min-height:30px;padding:2px 6px;width:auto"></label><label><input type="radio" name="${name}" value="none">No follow-up</label></div>`;
+}
+function readFollowup(b, name = 'next') {
+  const v = b[name];
+  if (v === 'none') return null;
+  if (v === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(b[`${name}_date`] || '')) return centralMorning(b[`${name}_date`]);
+  if (v === '0') return new Date(Date.now() + 3 * 3600e3);
+  const n = parseInt(v, 10);
+  return isNaN(n) ? plusDays(1) : plusDays(n);
+}
+
+const leadRow = s => `<tr class="click"><td><a href="/admin/lead/${s.id}"><b>${esc(s.address)}</b></a>${s.name ? `<br><span class="muted">${esc(s.name)}</span>` : ''}</td><td><a href="tel:${esc(String(s.phone || '').replace(/\D/g, ''))}">${esc(s.phone)}</a></td><td><span class="pill">${esc(s.status)}</span></td><td>${fuBadge(s)}</td><td class="hide-sm">${esc(s.source)}<br><span class="muted">${ago(s.created_at)}</span></td><td class="hide-sm">${s.last_contacted_at ? ago(s.last_contacted_at) : '<span class="muted">never</span>'}</td><td class="hide-sm">${esc(s.assigned_to || '')}</td></tr>`;
+const leadTable = rows => `<div class="scroll"><table><tr><th>Property</th><th>Phone</th><th>Status</th><th>Next follow-up</th><th class="hide-sm">Source</th><th class="hide-sm">Last contact</th><th class="hide-sm">Owner</th></tr>${rows.map(leadRow).join('')}</table></div>`;
+
+export async function logActivity({ sellerId = null, buyerId = null, user = 'System', kind, body = '' }) {
+  await q('insert into activities (seller_id, buyer_id, user_name, kind, body) values ($1,$2,$3,$4,$5)', [sellerId, buyerId, user, kind, body]);
+}
+
+// Daily digest, once each morning after 7am Central: everything due today, overdue or missing a follow-up.
+export async function digest(sendEmail) {
+  const to = process.env.ALERT_EMAIL; if (!to) return;
+  const today = ymd(new Date());
+  if (hourCT(new Date()) < 7) return;
+  const { rows: [st] } = await q(`select value from settings where key = 'digest'`);
+  if (st?.value === today) return;
+  await q(`insert into settings (key, value) values ('digest', $1) on conflict (key) do update set value = excluded.value`, [today]);
+  const { rows } = await q(`select * from sellers where status = any($1) and (next_followup_at is null or next_followup_at < $2) order by next_followup_at nulls first`, [OPEN, plusDays(1)]);
+  if (!rows.length) return;
+  const lines = rows.map(s => `• ${s.address} (${s.status}) — ${s.next_followup_at ? `due ${day(s.next_followup_at)}` : 'NO follow-up set'}${s.phone ? ` — ${s.phone}` : ''}\n  ${API}/admin/lead/${s.id}`);
+  await sendEmail({ to, subject: `[${BRAND}] ${rows.length} lead${rows.length > 1 ? 's' : ''} to follow up today`, text: `Good morning. These leads need a follow-up today:\n\n${lines.join('\n')}\n\nOpen the tracker: ${API}/admin` });
 }
 
 export function adminRouter(d) {
   const r = express.Router();
-  r.use(auth);
   r.use(express.urlencoded({ extended: false, limit: '200kb' }));
+  r.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
+  // ---------- login ----------
+  const userCount = async () => (await q('select count(*)::int n from users')).rows[0].n;
+  const loginPage = (msg = '', first = false, next = '') => shell('Log in', `<div class="card" style="max-width:420px;margin:8vh auto"><h1>${BRAND}</h1><p class="muted">${first ? 'First-time setup: create your login. Enter the ADMIN_PASSWORD from Render as the setup code.' : 'Log in to see your leads and investors.'}</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
+    <form method="post" action="/admin/login${next ? `?next=${encodeURIComponent(next)}` : ''}" style="display:grid;gap:12px">${first ? '<label>Your name<input name="name" required autocomplete="name"></label>' : ''}<label>Email<input name="email" type="email" required autocomplete="username"></label><label>${first ? 'Setup code' : 'Password'}<input name="password" type="password" required autocomplete="${first ? 'off' : 'current-password'}"></label>${first ? '<label>Choose your password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label>' : ''}<button>${first ? 'Create my login' : 'Log in'}</button></form></div>`);
+
+  r.get('/login', async (req, res) => res.send(loginPage('', (await userCount()) === 0, String(req.query.next || ''))));
+  r.post('/login', async (req, res) => {
+    const k = req.ip, now = Date.now(), list = (tries.get(k) || []).filter(t => now - t < 15 * 60e3);
+    if (list.length >= 10) return res.status(429).send(loginPage('Too many attempts. Wait 15 minutes and try again.'));
+    list.push(now); tries.set(k, list);
+    const b = req.body || {}, email = String(b.email || '').trim().toLowerCase(), pw = String(b.password || '');
+    const nextUrl = String(req.query.next || ''), dest = nextUrl.startsWith('/admin') && !nextUrl.startsWith('//') ? nextUrl : '/admin';
+    if ((await userCount()) === 0) {
+      const code = process.env.ADMIN_PASSWORD || '';
+      if (!code || pw !== code) return res.status(401).send(loginPage('That setup code is not right.', true));
+      if (String(b.newpass || '').length < 8) return res.status(400).send(loginPage('Choose a password with at least 8 characters.', true));
+      const { rows: [u] } = await q('insert into users (name, email, pass_hash) values ($1,$2,$3) returning id', [String(b.name || 'Owner').slice(0, 60), email, hashPw(String(b.newpass))]);
+      setCookie(res, makeCookie(u.id), 30 * 86400); return res.redirect('/admin');
+    }
+    const { rows: [u] } = await q('select * from users where lower(email) = $1', [email]);
+    if (!u || !checkPw(pw, u.pass_hash)) return res.status(401).send(loginPage('Wrong email or password.', false, nextUrl));
+    tries.delete(k); setCookie(res, makeCookie(u.id), 30 * 86400); res.redirect(dest);
+  });
+  r.get('/logout', (req, res) => { setCookie(res, '', 0); res.redirect('/admin/login'); });
+
+  r.use(async (req, res, next) => {
+    const uid = readCookie(req);
+    const u = uid && (await q('select id, name, email from users where id = $1', [uid])).rows[0];
+    if (!u) return req.method === 'GET' ? res.redirect(`/admin/login?next=${encodeURIComponent(req.originalUrl)}`) : res.redirect('/admin/login');
+    req.user = u; next();
+  });
+  const page = (req, title, body, tab) => shell(title, body, req.user, tab);
+
+  // ---------- Today ----------
   r.get('/', async (req, res) => {
-    const { rows } = await q(`select s.*, (select count(*)::int from seller_photos p where p.seller_id = s.id) photos from sellers s order by created_at desc limit 200`);
-    const chip = (name, ok, hint) => `<span class="pill ${ok ? 'on' : 'off'}" title="${esc(hint)}">${name}: ${ok ? 'on' : 'not set up'}</span>`;
-    res.send(shell('Leads', `<div class="row" style="margin-bottom:12px">${chip('AI', d.aiReady(), 'ANTHROPIC_API_KEY')} ${chip('Texting', d.smsReady(), 'TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM')} ${chip('Email alerts', d.emailReady(), 'SMTP_HOST, SMTP_USER, SMTP_PASS, ALERT_EMAIL')}</div>
-    <h1>Seller leads <a class="btn btn2" href="/admin/export/sellers.csv" style="font-size:13px;padding:6px 10px">Export CSV</a></h1>
-    <div class="scroll"><table><tr><th>When</th><th>Address</th><th>Phone</th><th>Source</th><th>AI repairs</th><th>Status</th><th>Texts</th></tr>
-    ${rows.map(s => `<tr><td>${dt(s.created_at)}</td><td><a href="/admin/seller/${s.id}">${esc(s.address)}</a>${s.name ? `<br><span class="muted">${esc(s.name)}</span>` : ''}</td><td>${esc(s.phone)}</td><td>${esc(s.source)}${s.photos ? ` · ${s.photos} photos` : ''}</td><td>${s.estimate ? `${$(s.estimate.total_low)} – ${$(s.estimate.total_high)}` : ''}</td><td><span class="pill">${esc(s.status)}</span>${s.opted_out ? ' <span class="pill off">opted out</span>' : ''}</td><td>${s.replied_at ? 'replied' : `${s.followups_sent} follow-ups`}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No leads yet.</td></tr>'}
-    </table></div>`));
+    const sot = startOfToday(), tomorrow = plusDays(1), weekOut = new Date(Date.now() + 8 * 864e5);
+    const { rows: open } = await q('select * from sellers where status = any($1) order by next_followup_at nulls first, created_at desc', [OPEN]);
+    const fresh = open.filter(s => !s.last_contacted_at && ['new', 'replied'].includes(s.status));
+    const freshIds = new Set(fresh.map(s => s.id));
+    const rest = open.filter(s => !freshIds.has(s.id));
+    const overdue = rest.filter(s => s.next_followup_at && new Date(s.next_followup_at) < sot);
+    const today = rest.filter(s => s.next_followup_at && new Date(s.next_followup_at) >= sot && new Date(s.next_followup_at) < tomorrow);
+    const none = rest.filter(s => !s.next_followup_at);
+    const upcoming = rest.filter(s => s.next_followup_at && new Date(s.next_followup_at) >= tomorrow && new Date(s.next_followup_at) < weekOut);
+    const { rows: counts } = await q('select status, count(*)::int n from sellers group by status');
+    const cnt = Object.fromEntries(counts.map(c => [c.status, c.n]));
+    const { rows: [bc] } = await q(`select count(*)::int n, count(*) filter (where created_at > now() - interval '7 days')::int wk from buyers`);
+    const chip = (name, ok) => `<span class="pill ${ok ? 'on' : 'off'}">${name}: ${ok ? 'on' : 'not set up'}</span>`;
+    const sec = (id, title, rows, empty) => `<div id="${id}"><h2>${title} (${rows.length})</h2>${rows.length ? leadTable(rows) : `<p class="muted">${empty}</p>`}</div>`;
+    res.send(page(req, 'Today', `<h1>Today</h1>
+    <div class="kpis"><a href="#new" class="${fresh.length ? 'red' : ''}"><b>${fresh.length}</b>New — not contacted yet</a><a href="#overdue" class="${overdue.length ? 'red' : ''}"><b>${overdue.length}</b>Overdue follow-ups</a><a href="#today" class="${today.length ? 'yel' : ''}"><b>${today.length}</b>Due today</a><a href="#none" class="${none.length ? 'red' : ''}"><b>${none.length}</b>Open, no follow-up set</a><a href="/admin/buyers"><b>${bc.n}</b>Investors · ${bc.wk} new this week</a></div>
+    <div class="pipe">${STATUSES.map(s => `<a href="/admin/leads?status=${encodeURIComponent(s)}">${esc(s)}<b>${cnt[s] || 0}</b></a>`).join('')}</div>
+    ${sec('new', 'New leads — call these first', fresh, 'Every new lead has been contacted.')}
+    ${sec('overdue', 'Overdue', overdue, 'Nothing overdue.')}
+    ${sec('today', 'Due today', today, 'Nothing else due today.')}
+    ${sec('none', 'No follow-up set', none, 'Every open lead has a next step.')}
+    ${sec('week', 'Coming up this week', upcoming, 'Nothing scheduled this week.')}
+    <p class="row" style="margin-top:28px">${chip('AI', d.aiReady())} ${chip('Texting', d.smsReady())} ${chip('Email alerts', d.emailReady())}</p>`, 'today'));
   });
 
-  r.get('/seller/:id', async (req, res) => {
-    const { rows: [s] } = await q('select * from sellers where id = $1', [+req.params.id || 0]);
+  // ---------- Leads list ----------
+  r.get('/leads', async (req, res) => {
+    const st = STATUSES.includes(req.query.status) ? req.query.status : '', term = String(req.query.q || '').trim().slice(0, 100), all = req.query.all === '1';
+    const where = [], params = [];
+    if (st) { params.push(st); where.push(`status = $${params.length}`); } else if (!all) { params.push(OPEN); where.push(`status = any($${params.length})`); }
+    if (term) { params.push(`%${term}%`); const p = `$${params.length}`; where.push(`(address ilike ${p} or name ilike ${p} or phone ilike ${p} or email ilike ${p} or notes ilike ${p})`); }
+    const { rows } = await q(`select * from sellers ${where.length ? 'where ' + where.join(' and ') : ''} order by next_followup_at nulls first, created_at desc limit 500`, params);
+    res.send(page(req, 'Leads', `<h1>Leads</h1><form class="row" style="margin-bottom:14px"><input name="q" value="${esc(term)}" placeholder="Search address, name, phone" style="max-width:300px"><select name="status" style="max-width:200px"><option value="">All open leads</option>${STATUSES.map(s => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select><button>Filter</button><a href="/admin/leads?all=1" class="btn btn2">Include closed & dead</a><a href="/admin/export/sellers.csv" class="btn btn2">Export CSV</a></form>${rows.length ? leadTable(rows) : '<p class="muted">No leads match.</p>'}`, 'leads'));
+  });
+
+  // ---------- Add lead ----------
+  r.get('/leads/new', async (req, res) => {
+    const { rows: users } = await q('select name from users order by name');
+    res.send(page(req, 'Add lead', `<h1>Add a lead</h1><p class="muted">For calls, texts, referrals or anything that didn't come through the website.</p><form class="card" method="post" action="/admin/leads/new" style="display:grid;gap:12px">
+    <div class="grid"><label>Property address<input name="address" required></label><label>Owner name<input name="name"></label><label>Phone<input name="phone" type="tel"></label><label>Email<input name="email" type="email"></label><label>Source<select name="source">${SOURCES.map(s => `<option ${s === 'phone call' ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Assigned to<select name="assigned_to">${users.map(u => `<option ${u.name === req.user.name ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label></div>
+    <div class="grid"><label>Motivation / situation<input name="motivation" placeholder="Inherited, behind on payments…"></label><label>Timeline<input name="timeline" placeholder="ASAP, 30 days, flexible…"></label><label>Asking price<input name="asking_price"></label></div>
+    <label>Notes<textarea name="notes"></textarea></label>
+    <label>Next follow-up</label>${followupPicker()}
+    <div><button>Save lead</button></div></form>`, 'add'));
+  });
+  r.post('/leads/new', async (req, res) => {
+    const b = req.body, t = (v, n) => String(v || '').trim().slice(0, n);
+    if (!t(b.address, 200)) return res.redirect('/admin/leads/new');
+    const src = SOURCES.includes(b.source) ? b.source : 'other';
+    const { rows: [s] } = await q(`insert into sellers (source, address, phone, name, email, notes, motivation, timeline, asking_price, assigned_to, next_followup_at, status) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'new') returning id`,
+      [src, t(b.address, 200), t(b.phone, 40), t(b.name, 100), t(b.email, 200), t(b.notes, 3000), t(b.motivation, 300), t(b.timeline, 100), t(b.asking_price, 40), t(b.assigned_to, 60) || req.user.name, readFollowup(b)]);
+    await logActivity({ sellerId: s.id, user: req.user.name, kind: 'Lead added', body: `Source: ${src}` });
+    res.redirect(`/admin/lead/${s.id}`);
+  });
+
+  // ---------- Lead detail ----------
+  r.get('/lead/:id', async (req, res) => {
+    const id = +req.params.id || 0;
+    const { rows: [s] } = await q('select * from sellers where id = $1', [id]);
     if (!s) return res.sendStatus(404);
-    const { rows: photos } = await q('select id from seller_photos where seller_id = $1 order by id', [s.id]);
-    const { rows: msgs } = await q('select * from messages where seller_id = $1 order by created_at', [s.id]);
-    const e = s.estimate;
-    res.send(shell(s.address, `<h1>${esc(s.address)}</h1>
-    <div class="card"><div class="grid"><div><b>Phone</b><br><a href="tel:${esc(s.phone)}">${esc(s.phone)}</a></div><div><b>Name</b><br>${esc(s.name) || '—'}</div><div><b>Email</b><br>${esc(s.email) || '—'}</div><div><b>Received</b><br>${dt(s.created_at)} via ${esc(s.source)}</div><div><b>Texting</b><br>${s.opted_out ? 'Opted out' : s.sms_consent ? 'Consented' : 'No consent'}</div></div>${s.notes ? `<p><b>Notes:</b> ${esc(s.notes)}</p>` : ''}
-    <form method="post" action="/admin/seller/${s.id}/status" class="row" style="margin-top:10px"><label style="max-width:240px">Status (anything but "new" stops automatic follow-ups)<select name="status">${STATUSES.map(x => `<option ${x === s.status ? 'selected' : ''}>${x}</option>`).join('')}</select></label><button>Save</button></form></div>
-    ${photos.length ? `<h2>Photos</h2><div class="gal">${photos.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" alt="Seller photo"></a>`).join('')}</div>` : ''}
-    ${e ? `<h2>AI repair estimate: ${$(e.total_low)} – ${$(e.total_high)} <span class="pill">${esc(e.overall_condition)}</span> <span class="pill">${esc(e.confidence)} confidence</span></h2>
-      <p>${esc(e.summary)}</p><div class="scroll"><table><tr><th>Area</th><th>Seen</th><th>Work</th><th>Range</th></tr>${e.items.map(i => `<tr><td>${esc(i.area)}</td><td>${esc(i.finding)}</td><td>${esc(i.work)}</td><td>${$(i.low)} – ${$(i.high)}</td></tr>`).join('')}</table></div>
-      ${e.not_visible?.length ? `<p><b>Not visible in photos:</b> ${e.not_visible.map(esc).join('; ')}</p>` : ''}` : ''}
-    <h2>Texts</h2>${msgs.length ? `<table>${msgs.map(m => `<tr><td style="width:150px">${dt(m.created_at)}</td><td style="width:60px">${m.direction === 'in' ? '<b>Seller</b>' : 'Auto'}</td><td>${esc(m.body)}</td></tr>`).join('')}</table>` : '<p class="muted">No texts yet.</p>'}`));
+    const [{ rows: photos }, { rows: acts }, { rows: msgs }, { rows: users }] = await Promise.all([
+      q('select id from seller_photos where seller_id = $1 order by id', [id]),
+      q('select created_at, user_name who, kind, body from activities where seller_id = $1', [id]),
+      q(`select created_at, case when direction = 'in' then 'Seller' else 'Automatic' end who, case when direction = 'in' then 'Text received' else 'Text sent' end kind, body from messages where seller_id = $1`, [id]),
+      q('select name from users order by name')]);
+    const tl = [...acts, ...msgs].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const e = s.estimate, digits = String(s.phone || '').replace(/\D/g, '');
+    const nextStatus = ['new', 'replied'].includes(s.status) ? 'contacted' : s.status;
+    res.send(page(req, 'Lead', `<p class="muted" style="margin:0"><a href="/admin/leads">← All leads</a></p><h1 style="margin-bottom:6px">${esc(s.address)}</h1>
+    <div class="row" style="margin-bottom:14px"><span class="pill">${esc(s.status)}</span>${fuBadge(s)}<span class="muted">${esc(s.source)} · came in ${dt(s.created_at)}${s.assigned_to ? ` · ${esc(s.assigned_to)}` : ''}</span>${s.opted_out ? '<span class="pill off">Opted out of texts</span>' : ''}</div>
+    ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="sms:${digits}">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}</div>` : ''}
+    <div class="two"><div>
+      <form class="card" method="post" action="/admin/lead/${id}/log" style="display:grid;gap:12px"><h2 style="margin:0">Log a follow-up</h2>
+        <div class="grid"><label>What happened<select name="kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label><label>Status<select name="status">${STATUSES.map(x => `<option ${x === nextStatus ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+        <label>Notes<textarea name="body" placeholder="Talked to the owner, wants to sell in 60 days, roof leaks…"></textarea></label>
+        <label>Next follow-up</label>${followupPicker()}
+        <div><button>Save follow-up</button></div><p class="muted" style="margin:0;font-size:13px">Logging a call, text, email or walkthrough marks the lead as contacted and stops the automatic follow-up texts.</p></form>
+      <div class="card"><h2 style="margin-top:0">History</h2><ul class="tl">${tl.map(a => `<li><span class="k">${esc(a.kind)}</span> <span class="w">${dt(a.created_at)} · ${esc(a.who || '')}</span>${a.body ? `<div>${esc(a.body)}</div>` : ''}</li>`).join('') || '<li class="muted">No activity yet.</li>'}</ul></div>
+    </div><div>
+      <form class="card" method="post" action="/admin/lead/${id}/edit" style="display:grid;gap:10px"><h2 style="margin:0">Details</h2>
+        <div class="grid"><label>Owner name<input name="name" value="${esc(s.name)}"></label><label>Phone<input name="phone" value="${esc(s.phone)}"></label><label>Email<input name="email" value="${esc(s.email)}"></label><label>Assigned to<select name="assigned_to"><option value="">—</option>${users.map(u => `<option ${u.name === s.assigned_to ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label></div>
+        <label>Address<input name="address" value="${esc(s.address)}"></label>
+        <div class="grid"><label>Motivation<input name="motivation" value="${esc(s.motivation)}"></label><label>Timeline<input name="timeline" value="${esc(s.timeline)}"></label><label>Asking price<input name="asking_price" value="${esc(s.asking_price)}"></label></div>
+        <label>Notes<textarea name="notes">${esc(s.notes)}</textarea></label>
+        <label>Next follow-up date<input type="date" name="fu_date" value="${s.next_followup_at ? ymd(new Date(s.next_followup_at)) : ''}"></label>
+        <div><button class="btn2">Save details</button></div></form>
+      ${e ? `<div class="card"><h2 style="margin-top:0">AI repair estimate: ${$(e.total_low)} – ${$(e.total_high)}</h2><p class="muted">${esc(e.overall_condition)} · ${esc(e.confidence)} confidence</p><p>${esc(e.summary)}</p><div class="scroll"><table>${(e.items || []).map(i => `<tr><td><b>${esc(i.area)}</b><br><span class="muted">${esc(i.finding)}</span></td><td>${esc(i.work)}</td><td style="white-space:nowrap">${$(i.low)}–${$(i.high)}</td></tr>`).join('')}</table></div>${e.not_visible?.length ? `<p class="muted"><b>Not visible:</b> ${e.not_visible.map(esc).join('; ')}</p>` : ''}</div>` : ''}
+      ${photos.length ? `<div class="card"><h2 style="margin-top:0">Photos</h2><div class="gal">${photos.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" alt="Seller photo"></a>`).join('')}</div></div>` : ''}
+    </div></div>`, 'leads'));
   });
+  r.get('/seller/:id', (req, res) => res.redirect(`/admin/lead/${+req.params.id || 0}`));
 
-  r.post('/seller/:id/status', async (req, res) => {
-    if (STATUSES.includes(req.body.status)) await q('update sellers set status = $1 where id = $2', [req.body.status, +req.params.id || 0]);
-    res.redirect(`/admin/seller/${+req.params.id}`);
+  r.post('/lead/:id/log', async (req, res) => {
+    const id = +req.params.id || 0, b = req.body;
+    const kind = KINDS.includes(b.kind) ? b.kind : 'Note', status = STATUSES.includes(b.status) ? b.status : null;
+    const next = readFollowup(b), contact = kind !== 'Note';
+    const { rows: [old] } = await q('select status from sellers where id = $1', [id]);
+    if (!old) return res.sendStatus(404);
+    await q(`update sellers set status = coalesce($2, status), next_followup_at = $3, last_contacted_at = case when $4 then now() else last_contacted_at end, assigned_to = coalesce(assigned_to, $5) where id = $1`, [id, status, next, contact, req.user.name]);
+    const extra = [status && status !== old.status ? `Status: ${old.status} → ${status}` : '', next ? `Next follow-up: ${day(next)}` : 'No follow-up scheduled'].filter(Boolean).join(' · ');
+    await logActivity({ sellerId: id, user: req.user.name, kind, body: [String(b.body || '').trim().slice(0, 3000), extra].filter(Boolean).join('\n') });
+    res.redirect(`/admin/lead/${id}`);
+  });
+  r.post('/lead/:id/edit', async (req, res) => {
+    const id = +req.params.id || 0, b = req.body, t = (v, n) => String(v || '').trim().slice(0, n);
+    const fu = /^\d{4}-\d{2}-\d{2}$/.test(b.fu_date || '') ? centralMorning(b.fu_date) : null;
+    await q(`update sellers set name=$2, phone=$3, email=$4, assigned_to=nullif($5,''), address=coalesce(nullif($6,''), address), motivation=$7, timeline=$8, asking_price=$9, notes=$10, next_followup_at=$11 where id=$1`,
+      [id, t(b.name, 100), t(b.phone, 40), t(b.email, 200), t(b.assigned_to, 60), t(b.address, 200), t(b.motivation, 300), t(b.timeline, 100), t(b.asking_price, 40), t(b.notes, 3000), fu]);
+    await logActivity({ sellerId: id, user: req.user.name, kind: 'Details updated', body: fu ? `Next follow-up: ${day(fu)}` : '' });
+    res.redirect(`/admin/lead/${id}`);
   });
   r.get('/photo/:id', async (req, res) => {
     const { rows: [p] } = await q('select mime, data from seller_photos where id = $1', [+req.params.id || 0]);
     p ? res.set('Content-Type', p.mime).send(p.data) : res.sendStatus(404);
   });
 
+  // ---------- Investors ----------
   r.get('/buyers', async (req, res) => {
-    const { rows } = await q('select * from buyers order by created_at desc');
-    res.send(shell('Buyers', `<h1>Buyers list (${rows.length}) <a class="btn btn2" href="/admin/export/buyers.csv" style="font-size:13px;padding:6px 10px">Export CSV</a></h1><div class="scroll"><table><tr><th>Joined</th><th>Name</th><th>Email</th><th>Phone</th><th>Strategy</th><th>Max</th><th>Areas</th><th>Texts</th></tr>
-    ${rows.map(b => `<tr><td>${dt(b.created_at)}</td><td>${esc(b.name)}${b.company ? `<br><span class="muted">${esc(b.company)}</span>` : ''}</td><td>${esc(b.email)}</td><td>${esc(b.phone)}</td><td>${esc(b.strategy)}</td><td>${esc(b.max_price)}</td><td>${esc(b.areas) || 'Any'}</td><td>${b.opted_out ? 'opted out' : b.sms_consent ? 'yes' : 'no'}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No buyers yet.</td></tr>'}</table></div>`));
+    const term = String(req.query.q || '').trim().slice(0, 100), params = [];
+    let where = '';
+    if (term) { params.push(`%${term}%`); where = 'where name ilike $1 or company ilike $1 or email ilike $1 or phone ilike $1 or areas ilike $1 or strategy ilike $1 or notes ilike $1'; }
+    const { rows } = await q(`select * from buyers ${where} order by created_at desc`, params);
+    res.send(page(req, 'Investors', `<h1>Investors (${rows.length})</h1><form class="row" style="margin-bottom:14px"><input name="q" value="${esc(term)}" placeholder="Search name, area, strategy" style="max-width:300px"><button>Search</button><a href="/admin/export/buyers.csv" class="btn btn2">Export CSV</a></form>
+    <div class="scroll"><table><tr><th>Joined</th><th>Investor</th><th>Contact</th><th>Buys</th><th>Areas</th><th class="hide-sm">Notes</th></tr>
+    ${rows.map(b => `<tr class="click"><td>${day(b.created_at)}</td><td><a href="/admin/buyer/${b.id}"><b>${esc(b.name || b.email)}</b></a>${b.company ? `<br><span class="muted">${esc(b.company)}</span>` : ''}</td><td>${esc(b.email)}<br>${b.phone ? `<a href="tel:${esc(b.phone.replace(/\D/g, ''))}">${esc(b.phone)}</a>` : ''} ${b.opted_out ? '<span class="pill off">no deals</span>' : b.sms_consent ? '<span class="pill on">texts ok</span>' : ''}</td><td>${esc(b.strategy)}<br><span class="muted">${esc(b.max_price)}</span></td><td>${esc(b.areas) || 'Any'}</td><td class="hide-sm">${esc((b.notes || '').slice(0, 80))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No investors yet.</td></tr>'}</table></div>`, 'buyers'));
+  });
+  r.get('/buyer/:id', async (req, res) => {
+    const { rows: [b] } = await q('select * from buyers where id = $1', [+req.params.id || 0]);
+    if (!b) return res.sendStatus(404);
+    const { rows: acts } = await q('select * from activities where buyer_id = $1 order by created_at desc', [b.id]);
+    res.send(page(req, 'Investor', `<p class="muted" style="margin:0"><a href="/admin/buyers">← Investors</a></p><h1>${esc(b.name || b.email)}</h1>
+    <div class="row" style="margin-bottom:14px">${b.phone ? `<a class="btn" href="tel:${esc(b.phone.replace(/\D/g, ''))}">Call ${esc(b.phone)}</a>` : ''}<a class="btn btn2" href="mailto:${esc(b.email)}">Email</a><span class="muted">Joined ${dt(b.created_at)}</span></div>
+    <form class="card" method="post" action="/admin/buyer/${b.id}" style="display:grid;gap:10px"><div class="grid"><label>Name<input name="name" value="${esc(b.name)}"></label><label>Company<input name="company" value="${esc(b.company)}"></label><label>Email<input name="email" value="${esc(b.email)}"></label><label>Phone<input name="phone" value="${esc(b.phone)}"></label><label>Strategy<select name="strategy">${STRATS.map(s => `<option ${s === b.strategy ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Max price<select name="max_price">${Object.keys(CAPS).map(s => `<option ${s === b.max_price ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+    <label>Areas<input name="areas" value="${esc(b.areas)}"></label><label>Notes (proof of funds, deals closed, how they like to be contacted)<textarea name="notes">${esc(b.notes)}</textarea></label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="opted_out" style="width:auto;min-height:0" ${b.opted_out ? 'checked' : ''}> Do not send deals</label><div><button>Save</button></div></form>
+    ${acts.length ? `<div class="card"><h2 style="margin-top:0">History</h2><ul class="tl">${acts.map(a => `<li><span class="k">${esc(a.kind)}</span> <span class="w">${dt(a.created_at)} · ${esc(a.user_name)}</span>${a.body ? `<div>${esc(a.body)}</div>` : ''}</li>`).join('')}</ul></div>` : ''}`, 'buyers'));
+  });
+  r.post('/buyer/:id', async (req, res) => {
+    const id = +req.params.id || 0, b = req.body, t = (v, n) => String(v || '').trim().slice(0, n);
+    try {
+      await q(`update buyers set name=$2, company=$3, email=coalesce(nullif($4,''), email), phone=$5, strategy=$6, max_price=$7, areas=$8, notes=$9, opted_out=$10 where id=$1`, [id, t(b.name, 100), t(b.company, 100), t(b.email, 200).toLowerCase(), t(b.phone, 40), t(b.strategy, 60), t(b.max_price, 40), t(b.areas, 300), t(b.notes, 3000), b.opted_out === 'on']);
+      await logActivity({ buyerId: id, user: req.user.name, kind: 'Updated' });
+    } catch (e) { console.error(e.message); }
+    res.redirect(`/admin/buyer/${id}`);
   });
 
-  // ---- deals ----
+  // ---------- Team ----------
+  r.get('/team', async (req, res) => {
+    const { rows } = await q('select id, name, email, created_at from users order by created_at');
+    const msg = { added: 'Team member added. Send them the link and their temporary password.', pw: 'Password changed.', bad: 'Current password was wrong or the new one is too short.', exists: 'That email already has a login.' }[req.query.m] || '';
+    res.send(page(req, 'Team', `<h1>Team</h1>${msg ? `<p class="pill ${req.query.m === 'bad' || req.query.m === 'exists' ? 'late' : 'on'}">${esc(msg)}</p>` : ''}<div class="card"><table><tr><th>Name</th><th>Email</th><th>Added</th></tr>${rows.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${day(u.created_at)}</td></tr>`).join('')}</table><p class="muted" style="margin-bottom:0">Login link: <a href="${API}/admin">${API}/admin</a></p></div>
+    <div class="two"><form class="card" method="post" action="/admin/team" style="display:grid;gap:10px"><h2 style="margin:0">Add a team member</h2><label>Name<input name="name" required></label><label>Email<input name="email" type="email" required></label><label>Temporary password (8+ characters)<input name="password" minlength="8" required autocomplete="off"></label><div><button>Add</button></div></form>
+    <form class="card" method="post" action="/admin/password" style="display:grid;gap:10px"><h2 style="margin:0">Change my password</h2><label>Current password<input name="current" type="password" required autocomplete="current-password"></label><label>New password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label><div><button class="btn2">Change password</button></div></form></div>`, 'team'));
+  });
+  r.post('/team', async (req, res) => {
+    const b = req.body, email = String(b.email || '').trim().toLowerCase();
+    if (String(b.password || '').length < 8 || !email) return res.redirect('/admin/team?m=bad');
+    const { rowCount } = await q('insert into users (name, email, pass_hash) values ($1,$2,$3) on conflict do nothing', [String(b.name || '').slice(0, 60), email, hashPw(String(b.password))]);
+    res.redirect(`/admin/team?m=${rowCount ? 'added' : 'exists'}`);
+  });
+  r.post('/password', async (req, res) => {
+    const { rows: [u] } = await q('select * from users where id = $1', [req.user.id]);
+    if (!checkPw(String(req.body.current || ''), u.pass_hash) || String(req.body.newpass || '').length < 8) return res.redirect('/admin/team?m=bad');
+    await q('update users set pass_hash = $1 where id = $2', [hashPw(String(req.body.newpass)), u.id]);
+    res.redirect('/admin/team?m=pw');
+  });
+
+  // ---------- Deals ----------
   r.get('/deals', async (req, res) => {
     const { rows } = await q('select * from deals order by created_at desc');
-    res.send(shell('Deals', `<h1>Deals <a class="btn" href="/admin/deals/new" style="font-size:14px">+ New deal</a></h1><div class="scroll"><table><tr><th>Created</th><th>Deal</th><th>Price</th><th>Status</th><th>Sent</th></tr>
-    ${rows.map(x => `<tr><td>${dt(x.created_at)}</td><td><a href="/admin/deal/${x.id}">${esc(x.sheet?.headline || x.address)}</a><br><span class="muted">${esc(x.address)}</span></td><td>${$(x.facts.price)}</td><td>${x.published ? '<span class="pill on">published</span>' : '<span class="pill">draft</span>'}</td><td>${x.sent_at ? `${dt(x.sent_at)} to ${x.sent_count}` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No deals yet.</td></tr>'}</table></div>`));
+    res.send(page(req, 'Deals', `<h1>Deals <a class="btn sm" href="/admin/deals/new">+ New deal</a></h1><div class="scroll"><table><tr><th>Created</th><th>Deal</th><th>Price</th><th>Status</th><th>Sent</th></tr>
+    ${rows.map(x => `<tr><td>${day(x.created_at)}</td><td><a href="/admin/deal/${x.id}">${esc(x.sheet?.headline || x.address)}</a><br><span class="muted">${esc(x.address)}</span></td><td>${$(x.facts.price)}</td><td>${x.published ? '<span class="pill on">published</span>' : '<span class="pill">draft</span>'}</td><td>${x.sent_at ? `${dt(x.sent_at)} to ${x.sent_count}` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No deals yet.</td></tr>'}</table></div>`, 'deals'));
   });
-
   const factFields = [['address', 'Street address (kept private)'], ['city', 'City or area (shown)'], ['beds', 'Beds'], ['baths', 'Baths'], ['sqft', 'Sq ft'], ['year', 'Year built'], ['price', 'Asking price'], ['arv', 'ARV'], ['repairs', 'Repair estimate'], ['rent', 'Rent estimate'], ['access', 'Showing / access info']];
   r.get('/deals/new', (req, res) => {
-    res.send(shell('New deal', `<h1>New deal</h1><form class="card" method="post" action="/admin/deals" enctype="multipart/form-data">
+    res.send(page(req, 'Deals', `<h1>New deal</h1><form class="card" method="post" action="/admin/deals" enctype="multipart/form-data">
     <div class="grid">${factFields.map(([k, l]) => `<label>${l}<input name="${k}" ${k === 'address' ? 'required' : ''}></label>`).join('')}</div>
     <label style="margin-top:12px">Your notes (condition, why it's a deal, anything the AI should know)<textarea name="notes"></textarea></label>
     <label style="margin-top:12px">Photos (up to 8)<input type="file" name="photos" accept="image/*" multiple></label>
     <p class="muted">${d.aiReady() ? 'AI will write the deal sheet from your facts, notes and photos. You can edit everything before publishing.' : 'AI is not set up yet, so you will write the sheet yourself.'}</p>
-    <button>Create deal</button></form>`));
+    <button>Create deal</button></form>`, 'deals'));
   });
-
   async function generate(dealId) {
     const { rows: [x] } = await q('select * from deals where id = $1', [dealId]);
     const { rows: ph } = await q('select data from deal_photos where deal_id = $1 order by id limit 8', [dealId]);
@@ -98,19 +336,17 @@ export function adminRouter(d) {
     const sheet = await d.writeDealSheet({ images: ph.map(p => p.data), facts });
     await q('update deals set sheet = $1 where id = $2', [sheet, dealId]);
   }
-
   r.post('/deals', d.upload.array('photos', 8), async (req, res) => {
     const b = req.body || {};
     const facts = {}; for (const [k] of factFields) if (!['address', 'city'].includes(k)) facts[k] = String(b[k] || '').replace(/[$,]/g, '').trim();
     facts.notes = String(b.notes || '').slice(0, 3000);
-    const { rows: [x] } = await q('insert into deals (address, city, facts) values ($1,$2,$3) returning id', [String(b.address).slice(0, 200), String(b.city || '').slice(0, 80), facts]);
+    const { rows: [x] } = await q('insert into deals (address, city, facts) values ($1,$2,$3) returning id', [String(b.address || '').slice(0, 200), String(b.city || '').slice(0, 80), facts]);
     for (const f of (req.files || []).filter(f => /^image\//.test(f.mimetype))) {
-      try { await q('insert into deal_photos (deal_id, mime, data) values ($1,$2,$3)', [x.id, 'image/jpeg', await d.prepImage(f.buffer)]); } catch { /* skip */ }
+      try { await q('insert into deal_photos (deal_id, mime, data) values ($1,$2,$3)', [x.id, 'image/jpeg', await d.prepImage(f.buffer)]); } catch { /* skip unreadable */ }
     }
     if (d.aiReady()) { try { await generate(x.id); } catch (e) { console.error('deal sheet', e.message); } }
     res.redirect(`/admin/deal/${x.id}`);
   });
-
   async function matches(x) {
     const { rows } = await q('select * from buyers where not opted_out');
     const price = +x.facts.price || 0, place = `${x.city} ${x.address}`.toLowerCase();
@@ -121,14 +357,13 @@ export function adminRouter(d) {
       return !areas.length || areas.some(a => ['any', 'anywhere', 'all', 'middle tn', 'middle tennessee'].includes(a) || place.includes(a) || (x.city && a.includes(x.city.toLowerCase())));
     });
   }
-
   r.get('/deal/:id', async (req, res) => {
     const { rows: [x] } = await q('select * from deals where id = $1', [+req.params.id || 0]);
     if (!x) return res.sendStatus(404);
     const { rows: photos } = await q('select id from deal_photos where deal_id = $1 order by id', [x.id]);
     const s = x.sheet || {}, m = await matches(x);
     const smsN = m.filter(b => b.sms_consent && b.phone).length;
-    res.send(shell('Deal', `<h1>${esc(s.headline || x.address)}</h1>
+    res.send(page(req, 'Deal', `<p class="muted" style="margin:0"><a href="/admin/deals">← Deals</a></p><h1>${esc(s.headline || x.address)}</h1>
     <div class="row" style="margin-bottom:12px">${x.published ? `<span class="pill on">Published</span> <a href="${API}/deal/${x.id}" target="_blank">View public page</a>` : '<span class="pill">Draft — not public yet</span>'}</div>
     <form class="card" method="post" action="/admin/deal/${x.id}">
       <label>Headline<input name="headline" value="${esc(s.headline)}"></label>
@@ -137,20 +372,18 @@ export function adminRouter(d) {
       <label style="margin-top:10px">Good fit for<select name="ideal_for" multiple size="5">${STRATS.map(t => `<option ${(s.ideal_for || []).includes(t) ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label style="margin-top:10px">Text alert (link and STOP line are added automatically)<textarea name="sms_text" maxlength="280">${esc(s.sms_text)}</textarea></label>
       <div class="grid" style="margin-top:10px">${factFields.filter(([k]) => k !== 'address').map(([k, l]) => `<label>${l}<input name="f_${k}" value="${esc(k === 'city' ? x.city : x.facts[k])}"></label>`).join('')}</div>
-      <label style="margin-top:10px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="published" style="width:auto;min-height:0" ${x.published ? 'checked' : ''}> Published (shows on the website and its own deal page)</label>
+      <label style="margin-top:10px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="published" style="width:auto;min-height:0" ${x.published ? 'checked' : ''}> Published (shows on the investor site and its own deal page)</label>
       <div class="row" style="margin-top:12px"><button>Save</button>${d.aiReady() ? `<button formaction="/admin/deal/${x.id}/regenerate" class="btn2">Rewrite with AI</button>` : ''}</div>
     </form>
-    <div class="card"><h2 style="margin-top:0">Send to matching buyers</h2><p>${m.length} buyer${m.length === 1 ? '' : 's'} match by area and price (${smsN} by text${d.smsReady() ? '' : ' — texting not set up'}, ${m.length} by email${d.emailReady() ? '' : ' — email not set up'}).${x.sent_at ? ` Last sent ${dt(x.sent_at)} to ${x.sent_count}.` : ''}</p>
+    <div class="card"><h2 style="margin-top:0">Send to matching investors</h2><p>${m.length} investor${m.length === 1 ? '' : 's'} match by area and price (${smsN} by text${d.smsReady() ? '' : ' — texting not set up'}, ${m.length} by email${d.emailReady() ? '' : ' — email not set up'}).${x.sent_at ? ` Last sent ${dt(x.sent_at)} to ${x.sent_count}.` : ''}</p>
       <p class="muted">${m.slice(0, 30).map(b => esc(b.name || b.email)).join(', ')}${m.length > 30 ? '…' : ''}</p>
-      ${x.published ? `<form method="post" action="/admin/deal/${x.id}/send" onsubmit="return confirm('Send this deal to ${m.length} buyers now?')"><button>Send deal to ${m.length} buyers</button></form>` : '<p><b>Publish the deal first, then send it.</b></p>'}</div>
-    <h2>Preview</h2><div class="card">${d.dealHtml(x, photos).replaceAll('/deal-photo/', '/admin/deal-photo/')}</div>`));
+      ${x.published ? `<form method="post" action="/admin/deal/${x.id}/send" onsubmit="return confirm('Send this deal to ${m.length} investors now?')"><button>Send deal to ${m.length} investors</button></form>` : '<p><b>Publish the deal first, then send it.</b></p>'}</div>
+    <h2>Preview</h2><div class="card">${d.dealHtml(x, photos).replaceAll('/deal-photo/', '/admin/deal-photo/')}</div>`, 'deals'));
   });
-
   r.get('/deal-photo/:id', async (req, res) => {
     const { rows: [p] } = await q('select mime, data from deal_photos where id = $1', [+req.params.id || 0]);
     p ? res.set('Content-Type', p.mime).send(p.data) : res.sendStatus(404);
   });
-
   r.post('/deal/:id', async (req, res) => {
     const id = +req.params.id || 0, b = req.body;
     const { rows: [x] } = await q('select * from deals where id = $1', [id]);
@@ -162,12 +395,10 @@ export function adminRouter(d) {
     await q('update deals set sheet = $1, facts = $2, city = $3, published = $4 where id = $5', [sheet, facts, String(b.f_city || '').slice(0, 80), b.published === 'on', id]);
     res.redirect(`/admin/deal/${id}`);
   });
-
   r.post('/deal/:id/regenerate', async (req, res) => {
     try { await generate(+req.params.id || 0); } catch (e) { console.error(e.message); }
-    res.redirect(`/admin/deal/${+req.params.id}`);
+    res.redirect(`/admin/deal/${+req.params.id || 0}`);
   });
-
   r.post('/deal/:id/send', async (req, res) => {
     const id = +req.params.id || 0;
     const { rows: [x] } = await q('select * from deals where id = $1 and published', [id]);
@@ -178,16 +409,16 @@ export function adminRouter(d) {
       let sent = false;
       if (b.sms_consent && b.phone) sent = !!(await d.sendSms(b.phone, `${s.sms_text || s.headline} ${url} Reply STOP to opt out.`)).ok || sent;
       if (b.email) sent = !!(await d.sendEmail({ to: b.email, subject: `Off-market deal: ${s.headline || x.city}`, text: `${s.headline}\n\n${s.summary || ''}\n\nPrice: ${$(x.facts.price)}  ARV: ${$(x.facts.arv)}  Repairs: ${$(x.facts.repairs)}\n\nPhotos and details: ${url}\n\nYou're receiving this because you joined the ${BRAND} buyers list. Reply "remove" to unsubscribe.` })).ok || sent;
-      if (sent) n++;
+      if (sent) { n++; await logActivity({ buyerId: b.id, user: req.user.name, kind: 'Deal sent', body: s.headline || x.city }); }
     }
     await q('update deals set sent_at = now(), sent_count = $1 where id = $2', [n, id]);
     res.redirect(`/admin/deal/${id}`);
   });
 
-  // ---- CSV exports ----
-  const csv = rows => { if (!rows.length) return ''; const k = Object.keys(rows[0]); return [k.join(','), ...rows.map(r => k.map(c => `"${String(r[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n'); };
-  r.get('/export/buyers.csv', async (req, res) => { const { rows } = await q('select created_at,name,company,email,phone,strategy,max_price,areas,sms_consent,opted_out from buyers order by created_at'); res.type('text/csv').attachment('buyers.csv').send(csv(rows)); });
-  r.get('/export/sellers.csv', async (req, res) => { const { rows } = await q("select created_at,source,address,phone,name,email,status,notes,estimate->>'total_low' repair_low,estimate->>'total_high' repair_high,sms_consent,opted_out from sellers order by created_at"); res.type('text/csv').attachment('sellers.csv').send(csv(rows)); });
+  // ---------- CSV ----------
+  const csv = rows => { if (!rows.length) return ''; const k = Object.keys(rows[0]); return [k.join(','), ...rows.map(row => k.map(c => `"${String(row[c] ?? '').replace(/"/g, '""')}"`).join(','))].join('\n'); };
+  r.get('/export/buyers.csv', async (req, res) => { const { rows } = await q('select created_at,name,company,email,phone,strategy,max_price,areas,notes,sms_consent,opted_out from buyers order by created_at'); res.type('text/csv').attachment('investors.csv').send(csv(rows)); });
+  r.get('/export/sellers.csv', async (req, res) => { const { rows } = await q("select created_at,source,status,address,name,phone,email,motivation,timeline,asking_price,assigned_to,next_followup_at,last_contacted_at,notes,estimate->>'total_low' repair_low,estimate->>'total_high' repair_high,sms_consent,opted_out from sellers order by created_at"); res.type('text/csv').attachment('leads.csv').send(csv(rows)); });
 
   return r;
 }
