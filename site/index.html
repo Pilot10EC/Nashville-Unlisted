@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nashville Unlisted</title>
-<meta name="claude:search" content="Nashville Unlisted is a simple, trustworthy home buying website for all of Middle Tennessee. Homeowners request a cash offer with a short form and can see how offers are calculated; investors can join a buyers list for off-market deals. Clean white layout with house photos, teal accents, step-by-step process, comparison table and FAQ, like a local we-buy-houses company site.">
+<meta name="claude:search" content="Nashville Unlisted is a simple, trustworthy home buying website for all of Middle Tennessee. Homeowners request a cash offer, upload photos for an AI repair estimate and can see how offers are calculated; investors can join a buyers list for off-market deals. Clean white layout with house photos, teal accents, step-by-step process, comparison table and FAQ, like a local we-buy-houses company site.">
 <meta name="description" content="Sell your house anywhere in Middle Tennessee as-is, without listing it. Local cash buyer — no fees, you pick the closing date, and the offer math is shown in writing.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -78,6 +78,8 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 .ok.show{display:block}
 .ok .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .bad{border-color:#c43d32!important}
+.cons{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13px;color:var(--muted);margin-top:12px}
+.cons input{width:20px;height:20px;min-height:0;flex:none;margin-top:1px;accent-color:#0f6b6b}
 </style>
 <section class="band hero" id="top">
   <div class="wrap">
@@ -90,10 +92,11 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
           <label for="h_addr">Property address<input id="h_addr" name="address" required autocomplete="street-address" placeholder="Street and city"></label>
           <label for="h_phone">Phone<input id="h_phone" name="phone" type="tel" required autocomplete="tel" placeholder="(615) 000-0000"></label>
         </div>
+        <label class="cons" for="h_cons"><input type="checkbox" id="h_cons" name="sms_consent"> Text me about my offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
         <button class="btn go" type="submit" style="width:100%;margin-top:14px">Get my offer</button>
         <p class="fine">No obligation. We never sell or share your information.</p>
         <div class="ok" role="status"></div>
-        <p class="alt">Real estate investor? <a href="#invest">Get our off-market deals</a></p>
+        <p class="alt">Have photos? <a href="#estimate">Get an AI repair estimate in about a minute</a><br>Real estate investor? <a href="#invest">Get our off-market deals</a></p>
       </form>
     </div>
     <div class="photo">
@@ -114,6 +117,62 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 </style>
 <section class="trust band" aria-label="What you can count on">
   <ul id="trust"></ul>
+</section>
+
+<style>
+.est .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.est .tag{display:inline-block;background:light-dark(#eaf4f3,#16302f);color:var(--teal);font-weight:700;font-size:14px;border-radius:999px;padding:4px 12px;margin-bottom:12px}
+.how3{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:12px}
+.how3 li{display:flex;gap:12px;align-items:flex-start}
+.how3 b{display:block}
+.how3 span{color:var(--muted)}
+.drop{display:grid;place-items:center;text-align:center;gap:6px;border:2px dashed var(--line);border-radius:14px;padding:22px 16px;cursor:pointer;background:var(--soft);min-height:130px}
+.drop:hover,.drop.over{border-color:var(--teal)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.res{display:none;margin-top:16px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.res.show{display:block}
+.res .top{background:var(--tealbtn);color:#fff;padding:16px 18px}
+.res .top b{display:block;font-size:clamp(26px,3.4vw,34px);font-weight:800;line-height:1.1}
+.res ul{list-style:none;margin:0;padding:6px 18px 12px}
+.res li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;padding:10px 0;border-bottom:1px solid var(--line)}
+.res li:last-child{border-bottom:0}
+.res li span{color:var(--muted);font-size:15px;grid-column:1}
+.res .foot{padding:0 18px 16px;font-size:14px;color:var(--muted)}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid #fff6;border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite;margin-right:10px;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(1turn)}}
+@media(max-width:860px){.est .wrap{grid-template-columns:1fr}}
+@media(max-width:420px){.row3{grid-template-columns:1fr 1fr}}
+</style>
+<section class="band est" id="estimate">
+  <div class="wrap">
+    <div>
+      <span class="tag">New: AI repair estimate</span>
+      <h2>Snap a few photos. See your repair estimate in about a minute.</h2>
+      <p class="lede">Upload photos of the kitchen, bathrooms, roof, outside and any problem areas. Our AI looks at them using Middle Tennessee repair prices from a working remodeling crew, then shows you what it sees and what the repairs might cost.</p>
+      <ul class="how3" id="estHow"></ul>
+    </div>
+    <form class="qcard" id="estForm" novalidate>
+      <label class="drop" id="drop" for="e_photos"><input id="e_photos" type="file" accept="image/*" multiple><b>Add photos</b><span class="fine" style="margin:0">Tap to take or choose up to 8 photos</span></label>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="row2" style="margin-top:14px">
+        <label for="e_addr">Property address<input id="e_addr" name="address" required autocomplete="street-address" placeholder="Street and city"></label>
+        <label for="e_phone">Phone<input id="e_phone" name="phone" type="tel" required autocomplete="tel"></label>
+      </div>
+      <div class="row3" style="margin-top:12px">
+        <label for="e_sqft">Sq ft<input id="e_sqft" name="sqft" inputmode="numeric" placeholder="1,400"></label>
+        <label for="e_beds">Beds<input id="e_beds" name="beds" inputmode="numeric"></label>
+        <label for="e_baths">Baths<input id="e_baths" name="baths" inputmode="decimal"></label>
+      </div>
+      <label class="cons" for="e_cons"><input type="checkbox" id="e_cons" name="sms_consent"> Text me about my estimate and offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+      <button class="btn go" type="submit" id="estBtn" style="width:100%;margin-top:14px">Get my repair estimate</button>
+      <p class="fine">Free, no obligation. Photos are only used to estimate your repairs.</p>
+      <div class="ok" role="status" id="estMsg"></div>
+      <div class="res" id="estRes" aria-live="polite"></div>
+    </form>
+  </div>
 </section>
 
 <style>
@@ -244,6 +303,11 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 .perks li::before{content:"";position:absolute;left:0;top:.5em;width:12px;height:12px;border-radius:3px;background:var(--teal)}
 form.card{border:1px solid var(--line);border-radius:16px;padding:clamp(18px,3vw,28px);display:grid;grid-template-columns:1fr 1fr;gap:14px;background:var(--card)}
 form.card .full{grid-column:1/-1}
+.dl{display:grid;gap:10px}
+.dl a{display:block;text-decoration:none;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card)}
+.dl a:hover{border-color:var(--teal)}
+.dl b{display:block}
+.dl span{color:var(--muted);font-size:15px}
 form.card .ok,form.card .fine{grid-column:1/-1}
 @media(max-width:860px){.invest .wrap{grid-template-columns:1fr}}
 @media(max-width:480px){form.card{grid-template-columns:1fr}}
@@ -253,6 +317,7 @@ form.card .ok,form.card .fine{grid-column:1/-1}
     <div>
       <h2>For investors: off-market deals, sent to you first</h2>
       <p class="lede">We find houses that never hit the MLS. Join the buyers list and we'll send the ones that match what you buy.</p>
+      <div id="liveDeals" hidden><h3 style="margin-top:22px">Available now</h3><div class="dl" id="dealList"></div></div>
       <ul class="perks"><li>Photos, comps and a repair scope with every deal</li><li>Repair numbers priced by a working contractor</li><li>Flippers, landlords, BRRRR and builders welcome</li><li>Free to join, unsubscribe anytime</li></ul>
     </div>
     <form class="card" id="invForm" novalidate data-kind="investor">
@@ -262,6 +327,7 @@ form.card .ok,form.card .fine{grid-column:1/-1}
       <label for="i_strat">Strategy<select id="i_strat" name="strategy"><option>Fix and flip</option><option>Buy and hold</option><option>BRRRR</option><option>New construction / lots</option><option>Wholesale</option></select></label>
       <label for="i_max">Max price<select id="i_max" name="maxPrice"><option>Under $150K</option><option selected>$150K–$250K</option><option>$250K–$400K</option><option>$400K+</option></select></label>
       <label class="full" for="i_areas">Areas you buy in<input id="i_areas" name="areas" placeholder="e.g. Madison, East Nashville, Antioch"></label>
+      <label class="cons full" for="i_cons"><input type="checkbox" id="i_cons" name="sms_consent"> Text me new deals (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
       <button class="btn go full" type="submit">Join the buyers list</button>
       <div class="ok" role="status"></div>
     </form>
@@ -348,22 +414,90 @@ const faqs=[
 ];
 $('faqList').innerHTML=faqs.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
 
+const API='https://nashville-unlisted-api.onrender.com';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fallback=(lines)=>`<div class="acts"><a class="btn go" href="sms:${PHONE}?&body=${encodeURIComponent(lines.join('\n'))}">Text my info to Ryan</a><a class="btn ghost" href="tel:${PHONE}">Call (615) 998-4244</a></div>`;
+function invalid(f){const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='email'&&!/^\S+@\S+\.\S+$/.test(i.value))||(i.type==='tel'&&i.value.replace(/\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();}return bad;}
 function hook(f){
-  const ok=f.querySelector('.ok'),kind=f.dataset.kind;
-  f.addEventListener('submit',e=>{
+  const ok=f.querySelector('.ok'),kind=f.dataset.kind,btn=f.querySelector('button[type=submit]');
+  f.addEventListener('submit',async e=>{
     e.preventDefault();
-    const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='email'&&!/^\S+@\S+\.\S+$/.test(i.value)));
-    if(bad){bad.classList.add('bad');bad.focus();return;}
-    const d=Object.fromEntries(new FormData(f));
-    try{const k='nu_'+kind;const a=JSON.parse(localStorage.getItem(k)||'[]');a.push({...d,saved:new Date().toLocaleString()});localStorage.setItem(k,JSON.stringify(a));}catch(_){}
-    const lines=kind==='seller'?['Cash offer request',`Address: ${d.address}`,`Phone: ${d.phone}`]:['Add me to the buyers list',...Object.entries(d).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`)];
-    const body=encodeURIComponent(lines.join('\n'));
-    ok.innerHTML=`<b>Almost done — one tap to send.</b><div>Tap below to text your details to Ryan, or call if you'd rather talk now.</div><div class="acts"><a class="btn go" href="sms:${PHONE}?&body=${body}">Text my info</a><a class="btn ghost" href="tel:${PHONE}">Call (615) 998-4244</a></div>`;
-    ok.classList.add('show');
+    if(invalid(f))return;
+    const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;
+    const label=btn.textContent;btn.disabled=true;btn.textContent='Sending…';
+    try{
+      const r=await fetch(API+(kind==='seller'?'/api/leads/seller':'/api/buyers'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.error||'Request failed');
+      ok.innerHTML=kind==='seller'?`<b>Got it, thank you.</b><div>Ryan will reach out shortly${j.texted?' — watch for a text from us in a moment':''}. Want to speed things up? <a href="#estimate">Add a few photos</a> for a repair estimate.</div>`:`<b>You're on the list.</b><div>We'll send off-market deals that match what you buy.</div>`;
+      f.reset();
+    }catch(err){
+      const lines=kind==='seller'?['Cash offer request',`Address: ${d.address}`,`Phone: ${d.phone}`]:['Add me to the buyers list',...Object.entries(d).filter(([,v])=>v&&v!==true).map(([k,v])=>`${k}: ${v}`)];
+      ok.innerHTML=`<b>Our form hit a snag.</b><div>Tap below to send your details straight to Ryan.</div>${fallback(lines)}`;
+    }
+    ok.classList.add('show');btn.disabled=false;btn.textContent=label;
   });
   f.addEventListener('input',e=>e.target.classList.remove('bad'));
 }
 document.querySelectorAll('form[data-kind]').forEach(hook);
+
+// ---- photo estimator ----
+$('estHow').innerHTML=[["Photos in","Kitchen, baths, roof, outside and anything that needs work"],["AI estimate out","Each issue it sees, the likely fix and a cost range"],["Real person follow-up","Ryan reviews it and gets you a written offer"]].map(t=>`<li>${tick}<div><b>${t[0]}</b><span>${t[1]}</span></div></li>`).join('');
+const ef=$('estForm'),fin=$('e_photos'),drop=$('drop'),msg=$('estMsg'),res=$('estRes'),ebtn=$('estBtn');
+let shots=[];
+async function shrink(file){
+  try{
+    const bmp=await createImageBitmap(file);const s=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',0.82));
+  }catch(_){return file;}
+}
+async function addFiles(list){
+  for(const f of [...list].filter(f=>/^image\//.test(f.type)||/\.(heic|heif)$/i.test(f.name))){if(shots.length>=8)break;shots.push(await shrink(f));}
+  $('thumbs').innerHTML=shots.map(b=>`<img src="${URL.createObjectURL(b)}" alt="Selected photo">`).join('');
+  drop.querySelector('b').textContent=shots.length?`${shots.length} photo${shots.length>1?'s':''} added — tap to add more`:'Add photos';
+}
+fin.addEventListener('change',()=>addFiles(fin.files));
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+ef.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!shots.length){drop.classList.add('bad');drop.focus();return;}
+  if(invalid(ef))return;
+  const fd=new FormData();
+  for(const el of ef.querySelectorAll('input[name]'))fd.append(el.name,el.type==='checkbox'?el.checked:el.value);
+  shots.forEach((b,i)=>fd.append('photos',b,`photo${i+1}.jpg`));
+  ebtn.disabled=true;ebtn.innerHTML='<span class="spin"></span>Looking at your photos… about a minute';msg.classList.remove('show');res.classList.remove('show');
+  try{
+    const r=await fetch(API+'/api/estimate',{method:'POST',body:fd});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||'Request failed');
+    const est=j.estimate;
+    if(est&&est.items&&est.items.length){
+      res.innerHTML=`<div class="top">Estimated repairs<b>${money(est.total_low)} – ${money(est.total_high)}</b>${esc(est.summary)}</div><ul>${est.items.map(i=>`<li><strong>${esc(i.area)}: ${esc(i.work)}</strong><strong>${money(i.low)}–${money(i.high)}</strong><span>${esc(i.finding)}</span></li>`).join('')}</ul><div class="foot">${est.not_visible&&est.not_visible.length?`Not visible in your photos: ${esc(est.not_visible.join('; '))}. `:''}This is an AI estimate for planning, not an inspection or an offer. Ryan will review it and follow up with a written offer.</div>`;
+      res.classList.add('show');
+      const mid=Math.round((est.total_low+est.total_high)/2/2500)*2500;
+      rep.value=Math.min(150000,mid);cond.value='';calc();
+      msg.innerHTML=`<b>We plugged this into the offer calculator below.</b> <a href="#offer-math">See how it affects your offer</a>`;
+    }else{
+      msg.innerHTML=`<b>Got your photos, thank you.</b><div>Ryan will review them and get back to you with a repair estimate and offer${j.texted?' — watch for a text from us':''}.</div>`;
+    }
+    msg.classList.add('show');
+  }catch(err){
+    msg.innerHTML=`<b>${esc(err.message&&err.message!=='Request failed'&&!/fetch/i.test(err.message)?err.message:'Our estimator hit a snag.')}</b><div>You can still send your photos to Ryan by text.</div>${fallback(['Repair estimate request',`Address: ${$('e_addr').value}`,`Phone: ${$('e_phone').value}`])}`;
+    msg.classList.add('show');
+  }
+  ebtn.disabled=false;ebtn.textContent='Get my repair estimate';
+});
+
+// ---- live deals ----
+fetch(API+'/api/deals').then(r=>r.ok?r.json():[]).then(list=>{
+  if(!list.length)return;
+  $('dealList').innerHTML=list.map(x=>`<a href="${esc(x.url)}"><b>${esc(x.headline)}</b><span>${[x.city,x.beds&&x.baths&&`${x.beds} bd / ${x.baths} ba`,x.price&&`Price ${money(+x.price)}`,x.arv&&`ARV ${money(+x.arv)}`].filter(Boolean).map(esc).join(' · ')}</span></a>`).join('');
+  $('liveDeals').hidden=false;
+}).catch(()=>{});
 }
 </script>
 </body>

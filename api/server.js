@@ -1,0 +1,210 @@
+import express from 'express';
+import multer from 'multer';
+import { q, migrate } from './db.js';
+import { aiReady, estimateRepairs, prepImage, writeDealSheet, money } from './ai.js';
+import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, CONTACT_NAME, CONTACT_PHONE, BRAND } from './notify.js';
+import { adminRouter, esc } from './admin.js';
+
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 8 } });
+
+// ---- CORS for the website ----
+const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://nashvilleunlisted.com,https://www.nashvilleunlisted.com,https://nashville-unlisted.onrender.com').split(',').map(s => s.trim());
+app.use('/api', (req, res, next) => {
+  const o = req.get('origin');
+  if (o && (ORIGINS.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o))) {
+    res.set('Access-Control-Allow-Origin', o);
+    res.set('Vary', 'Origin');
+    res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
+// ---- simple per-IP rate limit ----
+const hits = new Map();
+function limit(key, max, windowMs) {
+  return (req, res, next) => {
+    const k = key + ':' + req.ip, now = Date.now();
+    const arr = (hits.get(k) || []).filter(t => now - t < windowMs);
+    if (arr.length >= max) return res.status(429).json({ error: `Too many requests. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` });
+    arr.push(now); hits.set(k, arr); next();
+  };
+}
+setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (!v.some(t => now - t < 3600e3)) hits.delete(k); }, 600e3).unref();
+
+const clean = (v, n = 500) => (v == null ? '' : String(v)).trim().slice(0, n);
+const yes = v => v === true || v === 'true' || v === 'on' || v === '1';
+
+// ---- seller text-back ----
+function firstText(s) {
+  const hi = s.name ? `Hi ${s.name.split(' ')[0]}, ` : 'Hi, ';
+  return `${hi}this is ${CONTACT_NAME} with ${BRAND}. Got your info for ${s.address}. I'll reach out shortly to set up a quick walkthrough, or reply here with a good time to talk. Reply STOP to opt out.`;
+}
+const FOLLOWUPS = [
+  { afterH: 24, text: s => `Hi, ${CONTACT_NAME} with ${BRAND} again about ${s.address}. Still thinking about selling? Happy to answer any questions, no pressure. Reply STOP to opt out.` },
+  { afterH: 72, text: s => `Quick check-in about ${s.address}. If now isn't the right time, just say so and I'll stop texting. Reply STOP to opt out.` },
+  { afterH: 168, text: s => `Last note from me about ${s.address}. If you ever want a no-obligation cash offer, reply here or call ${CONTACT_NAME} at ${CONTACT_PHONE}. Reply STOP to opt out.` },
+];
+
+async function afterSellerSaved(s, extraLines = []) {
+  const link = API ? `${API}/admin/seller/${s.id}` : '';
+  await alertEmail(`New seller lead: ${s.address}`, [
+    `Address: ${s.address}`, `Phone: ${s.phone || '-'}`, s.name && `Name: ${s.name}`, s.email && `Email: ${s.email}`,
+    `Source: ${s.source}`, s.notes && `Notes: ${s.notes}`, ...extraLines, link && `\nOpen in admin: ${link}`,
+  ]);
+  if (s.sms_consent && s.phone) {
+    const r = await sendSms(s.phone, firstText(s), s.id);
+    if (r.ok) await q('update sellers set last_text_at = now() where id = $1', [s.id]);
+  }
+}
+
+app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10, 3600e3), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const address = clean(b.address, 200), phone = clean(b.phone, 40);
+    if (!address || !normalizePhone(phone)) return res.status(400).json({ error: 'Please enter the property address and a valid phone number.' });
+    const { rows: [s] } = await q(
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent) values ('form',$1,$2,$3,$4,$5,$6) returning *`,
+      [address, phone, clean(b.name, 100), clean(b.email, 200), clean(b.notes, 2000), yes(b.sms_consent)]);
+    res.json({ ok: true, id: s.id, texted: s.sms_consent && smsReady() });
+    afterSellerSaved(s).catch(e => console.error(e));
+  } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }
+});
+
+app.post('/api/estimate', limit('est', 6, 3600e3), upload.array('photos', 8), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const address = clean(b.address, 200), phone = clean(b.phone, 40);
+    if (!address || !normalizePhone(phone)) return res.status(400).json({ error: 'Please enter the property address and a valid phone number.' });
+    const files = (req.files || []).filter(f => /^image\//.test(f.mimetype));
+    if (!files.length) return res.status(400).json({ error: 'Please add at least one photo of the house.' });
+    const images = [];
+    for (const f of files) { try { images.push(await prepImage(f.buffer)); } catch { /* skip unreadable */ } }
+    if (!images.length) return res.status(400).json({ error: "We couldn't read those photos. Try JPG or PNG files." });
+    const facts = { 'Square feet': clean(b.sqft, 10), Bedrooms: clean(b.beds, 5), Bathrooms: clean(b.baths, 5), 'Year built': clean(b.year, 6), 'Homeowner notes': clean(b.notes, 1500) };
+    const { rows: [s] } = await q(
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent) values ('photo estimator',$1,$2,$3,$4,$5,$6) returning *`,
+      [address, phone, clean(b.name, 100), clean(b.email, 200), [facts['Homeowner notes'], b.sqft && `${b.sqft} sq ft`, b.beds && `${b.beds} bd`, b.baths && `${b.baths} ba`, b.year && `built ${b.year}`].filter(Boolean).join(' · '), yes(b.sms_consent)]);
+    for (const img of images) await q('insert into seller_photos (seller_id, mime, data) values ($1,$2,$3)', [s.id, 'image/jpeg', img]);
+
+    let estimate = null;
+    if (aiReady()) {
+      try {
+        estimate = await estimateRepairs({ images, facts });
+        await q('update sellers set estimate = $1 where id = $2', [estimate, s.id]);
+      } catch (e) { console.error('estimate failed', e.message); }
+    }
+    res.json({ ok: true, id: s.id, estimate, texted: s.sms_consent && smsReady() });
+    afterSellerSaved(s, [
+      `Photos: ${images.length}`,
+      estimate ? `AI repair estimate: ${money(estimate.total_low)} – ${money(estimate.total_high)} (${estimate.overall_condition}, ${estimate.confidence} confidence)` : 'AI estimate: not available',
+    ]).catch(e => console.error(e));
+  } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }
+});
+
+app.post('/api/buyers', express.json({ limit: '50kb' }), limit('buyer', 10, 3600e3), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const email = clean(b.email, 200).toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email.' });
+    const phone = clean(b.phone, 40);
+    const { rows: [r] } = await q(
+      `insert into buyers (name, company, email, phone, strategy, max_price, areas, sms_consent)
+       values ($1,$2,$3,$4,$5,$6,$7,$8)
+       on conflict (lower(email)) do update set name=excluded.name, company=excluded.company, phone=excluded.phone,
+         strategy=excluded.strategy, max_price=excluded.max_price, areas=excluded.areas, sms_consent=excluded.sms_consent, opted_out=false
+       returning *`,
+      [clean(b.name, 100), clean(b.company, 100), email, phone, clean(b.strategy, 60), clean(b.maxPrice, 40), clean(b.areas, 300), yes(b.sms_consent)]);
+    res.json({ ok: true });
+    alertEmail(`New buyer: ${r.name || r.email}`, [`Name: ${r.name}`, r.company && `Company: ${r.company}`, `Email: ${r.email}`, `Phone: ${r.phone || '-'}`, `Strategy: ${r.strategy}`, `Max price: ${r.max_price}`, `Areas: ${r.areas || 'any'}`]).catch(() => {});
+    if (r.sms_consent && r.phone) sendSms(r.phone, `You're on the ${BRAND} buyers list. We'll text off-market deals that fit ${r.areas || 'Middle Tennessee'}${r.max_price ? ` up to ${r.max_price}` : ''}. Reply STOP to opt out.`).catch(() => {});
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }
+});
+
+// ---- public deals ----
+const dealCard = d => ({ id: d.id, city: d.city, headline: d.sheet?.headline || d.address, price: d.facts.price, arv: d.facts.arv, repairs: d.facts.repairs, beds: d.facts.beds, baths: d.facts.baths, sqft: d.facts.sqft, photos: d.photo_count, url: `${API}/deal/${d.id}` });
+app.get('/api/deals', async (req, res) => {
+  const { rows } = await q(`select d.*, (select count(*)::int from deal_photos p where p.deal_id = d.id) photo_count from deals d where published order by created_at desc limit 12`);
+  res.set('Cache-Control', 'public, max-age=120').json(rows.map(dealCard));
+});
+app.get('/deal-photo/:id', async (req, res) => {
+  const { rows: [p] } = await q(`select p.mime, p.data from deal_photos p join deals d on d.id = p.deal_id where p.id = $1 and d.published`, [+req.params.id || 0]);
+  if (!p) return res.sendStatus(404);
+  res.set('Content-Type', p.mime).set('Cache-Control', 'public, max-age=86400').send(p.data);
+});
+app.get('/deal/:id', async (req, res) => {
+  const { rows: [d] } = await q('select * from deals where id = $1 and published', [+req.params.id || 0]);
+  if (!d) return res.status(404).send(page('Deal not found', `<h1>That deal isn't available</h1><p>It may be under contract. <a href="${SITE}/#invest">Join the buyers list</a> to see new deals first.</p>`));
+  const { rows: photos } = await q('select id from deal_photos where deal_id = $1 order by id', [d.id]);
+  res.send(page(d.sheet?.headline || d.address, dealHtml(d, photos)));
+});
+
+export function dealHtml(d, photos) {
+  const f = d.facts, s = d.sheet || {};
+  const num = (label, v) => v ? `<div><b>${esc(/^\d+$/.test(String(v)) ? money(+v) : v)}</b>${label}</div>` : '';
+  return `<p class="crumb"><a href="${SITE}">${BRAND}</a> · Off-market deal</p>
+  <h1>${esc(s.headline || d.address)}</h1>
+  <p class="lede">${esc(d.city || '')}${f.beds ? ` · ${esc(f.beds)} bd` : ''}${f.baths ? ` / ${esc(f.baths)} ba` : ''}${f.sqft ? ` · ${esc(f.sqft)} sq ft` : ''}${f.year ? ` · built ${esc(f.year)}` : ''}</p>
+  <div class="nums">${num('Price', f.price)}${num('ARV', f.arv)}${num('Est. repairs', f.repairs)}${num('Rent estimate', f.rent)}</div>
+  ${photos.length ? `<div class="gal">${photos.map(p => `<img src="/deal-photo/${p.id}" alt="Property photo" loading="lazy">`).join('')}</div>` : ''}
+  ${s.summary ? `<p>${esc(s.summary)}</p>` : ''}
+  ${s.highlights?.length ? `<h2>Highlights</h2><ul>${s.highlights.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+  ${s.repair_scope?.length ? `<h2>Repair scope</h2><ul>${s.repair_scope.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+  ${s.ideal_for?.length ? `<p><b>Good fit for:</b> ${s.ideal_for.map(esc).join(', ')}</p>` : ''}
+  ${f.access ? `<p><b>Showings:</b> ${esc(f.access)}</p>` : ''}
+  <div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers.</div>
+  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${BRAND} is a real estate investor, not a licensed broker, and is selling its equitable interest in a purchase contract.</p>`;
+}
+
+export function page(title, body) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · ${BRAND}</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700;800&display=swap" rel="stylesheet">
+<style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font:17px/1.6 "Public Sans",system-ui,sans-serif;color:#1c2629;background:#fff}main{max-width:860px;margin:0 auto;padding:32px 16px 64px}h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:.2em 0}h2{font-size:21px;margin:1.4em 0 .4em}a{color:#0f6b6b}.crumb,.lede,.fine{color:#4d5b5e}.fine{font-size:13px}.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}.nums div{background:#f3f6f6;border-radius:12px;padding:14px;color:#4d5b5e;font-size:14px}.nums b{display:block;font-size:24px;color:#1c2629}.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:18px 0}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px}.cta{background:#0f6b6b;color:#fff;border-radius:12px;padding:16px 18px;margin:24px 0}.cta a{color:#fff;font-weight:700}</style>
+</head><body><main>${body}</main></body></html>`;
+}
+
+// ---- inbound SMS from Twilio ----
+app.post('/api/sms/inbound', express.urlencoded({ extended: false }), async (req, res) => {
+  if (!twilioSignatureValid(req)) return res.sendStatus(403);
+  const from = normalizePhone(req.body.From), body = clean(req.body.Body, 1600);
+  res.type('text/xml').send('<Response></Response>');
+  if (!from) return;
+  try {
+    const { rows: [s] } = await q(`select * from sellers where regexp_replace(phone, '\\D', '', 'g') like '%' || $1 order by created_at desc limit 1`, [from.slice(-10)]);
+    await q('insert into messages (direction, phone, body, seller_id) values ($1,$2,$3,$4)', ['in', from, body, s?.id || null]);
+    const stop = /^\s*(stop|stopall|unsubscribe|cancel|end|quit)\s*$/i.test(body);
+    if (stop) {
+      await q(`update sellers set opted_out = true where regexp_replace(phone, '\\D', '', 'g') like '%' || $1`, [from.slice(-10)]);
+      await q(`update buyers set opted_out = true where regexp_replace(phone, '\\D', '', 'g') like '%' || $1`, [from.slice(-10)]);
+    } else if (s && !s.replied_at) {
+      await q(`update sellers set replied_at = now(), status = case when status = 'new' then 'replied' else status end where id = $1`, [s.id]);
+    }
+    await alertEmail(`${stop ? 'Opt-out' : 'Text reply'} from ${from}`, [s ? `Seller: ${s.address}` : 'Not matched to a seller lead', `Message: ${body}`, s && API && `Open: ${API}/admin/seller/${s.id}`]);
+  } catch (e) { console.error('inbound', e); }
+});
+
+// ---- follow-up loop ----
+async function followUps() {
+  if (!smsReady() || !okToTextNow()) return;
+  const { rows } = await q(`select * from sellers where sms_consent and not opted_out and replied_at is null and status = 'new' and followups_sent < $1 and phone is not null`, [FOLLOWUPS.length]);
+  for (const s of rows) {
+    const step = FOLLOWUPS[s.followups_sent];
+    if (Date.now() - new Date(s.created_at).getTime() < step.afterH * 3600e3) continue;
+    const r = await sendSms(s.phone, step.text(s), s.id);
+    await q('update sellers set followups_sent = followups_sent + 1, last_text_at = case when $2 then now() else last_text_at end where id = $1', [s.id, !!r.ok]);
+  }
+}
+
+app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), email: emailReady() }));
+app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page }));
+app.get('/', (req, res) => res.redirect(SITE));
+
+const port = process.env.PORT || 10000;
+migrate().then(() => {
+  app.listen(port, () => console.log('API listening on', port));
+  setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
+}).catch(e => { console.error('migration failed', e); process.exit(1); });
