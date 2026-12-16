@@ -2,7 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, money } from './ai.js';
-import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, CONTACT_NAME, CONTACT_PHONE, BRAND } from './notify.js';
+import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND } from './notify.js';
 import { adminRouter, esc } from './admin.js';
 
 const app = express();
@@ -11,7 +11,7 @@ app.disable('x-powered-by');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 8 } });
 
 // ---- CORS for the website ----
-const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://nashvilleunlisted.com,https://www.nashvilleunlisted.com,https://nashville-unlisted.onrender.com').split(',').map(s => s.trim());
+const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://nashvilleunlisted.com,https://www.nashvilleunlisted.com,https://nashville-unlisted.onrender.com,https://deals.nashvilleunlisted.com,https://nashville-unlisted-deals.onrender.com').split(',').map(s => s.trim());
 app.use('/api', (req, res, next) => {
   const o = req.get('origin');
   if (o && (ORIGINS.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o))) {
@@ -138,7 +138,7 @@ app.get('/deal-photo/:id', async (req, res) => {
 });
 app.get('/deal/:id', async (req, res) => {
   const { rows: [d] } = await q('select * from deals where id = $1 and published', [+req.params.id || 0]);
-  if (!d) return res.status(404).send(page('Deal not found', `<h1>That deal isn't available</h1><p>It may be under contract. <a href="${SITE}/#invest">Join the buyers list</a> to see new deals first.</p>`));
+  if (!d) return res.status(404).send(page('Deal not found', `<h1>That deal isn't available</h1><p>It may be under contract. <a href="${DEALS}/#join">Join the buyers list</a> to see new deals first.</p>`));
   const { rows: photos } = await q('select id from deal_photos where deal_id = $1 order by id', [d.id]);
   res.send(page(d.sheet?.headline || d.address, dealHtml(d, photos)));
 });
@@ -146,7 +146,7 @@ app.get('/deal/:id', async (req, res) => {
 export function dealHtml(d, photos) {
   const f = d.facts, s = d.sheet || {};
   const num = (label, v) => v ? `<div><b>${esc(/^\d+$/.test(String(v)) ? money(+v) : v)}</b>${label}</div>` : '';
-  return `<p class="crumb"><a href="${SITE}">${BRAND}</a> · Off-market deal</p>
+  return `<p class="crumb"><a href="${DEALS}">${BRAND} Deals</a> · Off-market deal</p>
   <h1>${esc(s.headline || d.address)}</h1>
   <p class="lede">${esc(d.city || '')}${f.beds ? ` · ${esc(f.beds)} bd` : ''}${f.baths ? ` / ${esc(f.baths)} ba` : ''}${f.sqft ? ` · ${esc(f.sqft)} sq ft` : ''}${f.year ? ` · built ${esc(f.year)}` : ''}</p>
   <div class="nums">${num('Price', f.price)}${num('ARV', f.arv)}${num('Est. repairs', f.repairs)}${num('Rent estimate', f.rent)}</div>
@@ -156,7 +156,7 @@ export function dealHtml(d, photos) {
   ${s.repair_scope?.length ? `<h2>Repair scope</h2><ul>${s.repair_scope.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
   ${s.ideal_for?.length ? `<p><b>Good fit for:</b> ${s.ideal_for.map(esc).join(', ')}</p>` : ''}
   ${f.access ? `<p><b>Showings:</b> ${esc(f.access)}</p>` : ''}
-  <div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers.</div>
+  <div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers. Not on the list yet? <a href="${DEALS}/#join">Join here</a>.</div>
   <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${BRAND} is a real estate investor, not a licensed broker, and is selling its equitable interest in a purchase contract.</p>`;
 }
 
