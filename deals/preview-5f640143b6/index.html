@@ -227,7 +227,7 @@ footer p{margin:0 0 8px;font-size:14px;color:var(--muted)}
 </style>
 <footer class="band">
   <div class="wrap">
-    <div><img src="/img/logo-light-sm.png" alt="Nashville Unlisted" width="480" height="206" style="width:min(340px,100%);height:auto;margin-bottom:14px"><p>Off-market properties across Middle Tennessee.</p><p>Call or text Ryan: <a href="tel:6153142897">(615) 314-2897</a></p><p>© 2026 Nashville Unlisted</p></div>
+    <div><img src="/img/logo-light-sm.png" alt="Nashville Unlisted" width="480" height="206" style="width:min(340px,100%);height:auto;margin-bottom:14px"><p>Off-market properties across Middle Tennessee.</p><p>Call or text Ryan: <a href="tel:6153142897" title="1 Peter 3:14 — Be not afraid of their terror, neither be troubled.">(615) 314-2897</a></p><p>© 2026 Nashville Unlisted</p></div>
     <div><p>Nashville Unlisted is a real estate investor, not a licensed broker. Deals are typically offered as an assignment of our equitable interest in a purchase contract. All figures, including ARV, repair estimates and rents, are estimates for convenience only; buyers must do their own due diligence before contracting.</p><p>By sharing your number you agree that Nashville Unlisted may text you about deals. Message and data rates may apply. Reply STOP to opt out.</p></div>
   </div>
 </footer>
@@ -273,7 +273,7 @@ f.addEventListener('submit',async e=>{
     ok.innerHTML='<b>You\'re on the list.</b><div>We\'ll send off-market deals that match your areas and price range.</div>';f.reset();
   }catch(_){
     const body=encodeURIComponent(['Add me to the buyers list',...Object.entries(d).filter(([,v])=>v&&v!==true).map(([k,v])=>`${k}: ${v}`)].join('\n'));
-    ok.innerHTML=`<b>Our form hit a snag.</b><div>Tap below to text your details to Ryan.</div><div class="acts"><a class="btn go" href="sms:6153142897?&body=${body}">Text my info</a><a class="btn ghost" href="tel:6153142897">Call (615) 314-2897</a></div>`;
+    ok.innerHTML=`<b>Our form hit a snag.</b><div>Tap below to text your details to Ryan.</div><div class="acts"><a class="btn go" href="sms:6153142897?&body=${body}">Text my info</a><a class="btn ghost" href="tel:6153142897" title="1 Peter 3:14 — Be not afraid of their terror, neither be troubled.">Call (615) 314-2897</a></div>`;
   }
   ok.classList.add('show');btn.disabled=false;btn.textContent='Send me deals';
 });
