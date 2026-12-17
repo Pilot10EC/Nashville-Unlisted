@@ -73,7 +73,7 @@ const estimateTool = {
 };
 
 export async function estimateRepairs({ images, facts }) {
-  const sys = `You are the estimator for ${'Nashville Unlisted'}, a local home buyer in Middle Tennessee whose owner also runs a remodeling crew.
+  const sys = `You are the estimator for ${'Four Neighbors Home Buyers'}, a local home buyer in Middle Tennessee whose owner also runs a remodeling crew.
 Look at the homeowner's photos and estimate the repairs an investor would make before reselling the house at normal retail quality (not luxury).
 Rules:
 - Only list work you can actually see evidence for, plus nothing invented. If a photo is unclear, say so in not_visible instead of guessing.
@@ -117,7 +117,7 @@ const sheetTool = {
 };
 
 export async function writeDealSheet({ images, facts }) {
-  const sys = `You write deal sheets for Nashville Unlisted, an off-market real estate wholesaler in Middle Tennessee.
+  const sys = `You write deal sheets for Four Neighbors Home Buyers, an off-market real estate wholesaler in Middle Tennessee.
 Use only the facts and numbers given and what is visible in the photos. Never invent comps, rents, square footage, school ratings or numbers.
 Write plainly and factually, like an experienced investor would. No hype words like "goldmine" or "won't last".`;
   const factLine = Object.entries(facts).filter(([, v]) => v !== '' && v != null).map(([k, v]) => `${k}: ${v}`).join('\n');
