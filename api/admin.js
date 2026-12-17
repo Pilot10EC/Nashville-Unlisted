@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
 import { API, BRAND } from './notify.js';
+import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen } from './schedule.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = n => (n || n === 0) && !isNaN(+n) && String(n).trim() !== '' ? '$' + Math.round(+n).toLocaleString('en-US') : (n || '');
@@ -47,7 +48,7 @@ function shell(title, body, user, tab = '') {
   const nav = (href, label, key) => `<a href="${href}" class="${tab === key ? 'on' : ''}">${label}</a>`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="https://nashvilleunlisted.com/img/favicon-64.png"><title>${esc(title)} · ${BRAND}</title>
 <style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1c2629;background:#f3f6f6}
-header{background:#0f6b6b;color:#fff;padding:0 16px;display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;min-height:56px;position:sticky;top:0;z-index:5}header a{color:#fff;text-decoration:none;font-weight:600;padding:14px 0;opacity:.88}header a:hover,header a.on{opacity:1;box-shadow:inset 0 -3px 0 #f2b705}header .me{margin-left:auto;font-size:13px;opacity:.85}
+header{background:#0f6b6b;color:#fff;padding:0 16px;display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;min-height:56px;position:sticky;top:0;z-index:5}header a{color:#fff;text-decoration:none;font-weight:600;padding:14px 0;opacity:.88}header a:hover,header a.on{opacity:1;box-shadow:inset 0 -3px 0 #f2b705;background:none;color:#fff}header .me{margin-left:auto;font-size:13px;opacity:.85}
 main{max-width:1200px;margin:0 auto;padding:20px 16px 70px}h1{font-size:24px;margin:.2em 0 .6em}h2{font-size:18px;margin:1.6em 0 .6em}
 .card{background:#fff;border:1px solid #dfe6e6;border-radius:12px;padding:16px;margin-bottom:16px}.scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;background:#fff}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid #e6ecec;vertical-align:top}th{font-size:12px;color:#4d5b5e;font-weight:600}tr.click:hover td{background:#f7fbfb}
@@ -61,7 +62,7 @@ input,select,textarea{font:15px system-ui,sans-serif;padding:8px 10px;border:1px
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick label{display:flex;align-items:center;gap:6px;font-weight:500;border:1px solid #cfd8d8;border-radius:999px;padding:6px 12px;background:#fff;cursor:pointer}.quick input{width:auto;min-height:0;margin:0}
 .two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}@media(max-width:860px){.two{grid-template-columns:1fr}}
 @media(max-width:640px){.hide-sm{display:none}}</style>
-</head><body>${user ? `<header>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
+</head><body>${user ? `<header>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
 }
 
 function fuBadge(s) {
@@ -88,6 +89,11 @@ function readFollowup(b, name = 'next') {
 
 const leadRow = s => `<tr class="click"><td><a href="/admin/lead/${s.id}"><b>${esc(s.address)}</b></a>${s.name ? `<br><span class="muted">${esc(s.name)}</span>` : ''}</td><td><a href="tel:${esc(String(s.phone || '').replace(/\D/g, ''))}">${esc(s.phone)}</a></td><td><span class="pill">${esc(s.status)}</span></td><td>${fuBadge(s)}</td><td class="hide-sm">${esc(s.source)}<br><span class="muted">${ago(s.created_at)}</span></td><td class="hide-sm">${s.last_contacted_at ? ago(s.last_contacted_at) : '<span class="muted">never</span>'}</td><td class="hide-sm">${esc(s.assigned_to || '')}</td></tr>`;
 const leadTable = rows => `<div class="scroll"><table><tr><th>Property</th><th>Phone</th><th>Status</th><th>Next follow-up</th><th class="hide-sm">Source</th><th class="hide-sm">Last contact</th><th class="hide-sm">Owner</th></tr>${rows.map(leadRow).join('')}</table></div>`;
+
+const visitTable = (rows, cancel = true) => `<div class="scroll"><table><tr><th>When</th><th>Property</th><th>Seller</th>${cancel ? '<th></th>' : ''}</tr>${rows.map(v => `<tr><td><b>${fmtDay(v.starts_at)}</b><br>${fmtTime(v.starts_at)} – ${fmtTime(v.ends_at)}</td><td>${v.seller_id ? `<a href="/admin/lead/${v.seller_id}"><b>${esc(v.address)}</b></a>` : '<span class="muted">—</span>'}</td><td>${esc(v.name || '')}${v.phone ? `<br><a href="tel:${esc(String(v.phone).replace(/\D/g, ''))}">${esc(v.phone)}</a>` : ''}</td>${cancel ? `<td><form method="post" action="/admin/visit/${v.id}/cancel" onsubmit="return confirm('Cancel this visit and free up the time? Call the seller to let them know.')"><button class="btn2 sm">Cancel visit</button></form></td>` : ''}</tr>`).join('')}</table></div>`;
+const TIMES = Array.from({ length: 31 }, (_, i) => { const m = 360 + i * 30; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
+const tLabel = t => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const sel = (name, opts, cur) => `<select name="${name}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
 export async function logActivity({ sellerId = null, buyerId = null, user = 'System', kind, body = '' }) {
   await q('insert into activities (seller_id, buyer_id, user_name, kind, body) values ($1,$2,$3,$4,$5)', [sellerId, buyerId, user, kind, body]);
@@ -161,15 +167,59 @@ export function adminRouter(d) {
     const { rows: [bc] } = await q(`select count(*)::int n, count(*) filter (where created_at > now() - interval '7 days')::int wk from buyers`);
     const chip = (name, ok) => `<span class="pill ${ok ? 'on' : 'off'}">${name}: ${ok ? 'on' : 'not set up'}</span>`;
     const sec = (id, title, rows, empty) => `<div id="${id}"><h2>${title} (${rows.length})</h2>${rows.length ? leadTable(rows) : `<p class="muted">${empty}</p>`}</div>`;
+    const { rows: visits } = await q(`select a.*, s.address, s.name, s.phone from appointments a left join sellers s on s.id = a.seller_id where a.status = 'booked' and a.ends_at > now() and a.starts_at < now() + interval '8 days' order by a.starts_at`);
     res.send(page(req, 'Today', `<h1>Today</h1>
     <div class="kpis"><a href="#new" class="${fresh.length ? 'red' : ''}"><b>${fresh.length}</b>New — not contacted yet</a><a href="#overdue" class="${overdue.length ? 'red' : ''}"><b>${overdue.length}</b>Overdue follow-ups</a><a href="#today" class="${today.length ? 'yel' : ''}"><b>${today.length}</b>Due today</a><a href="#none" class="${none.length ? 'red' : ''}"><b>${none.length}</b>Open, no follow-up set</a><a href="/admin/buyers"><b>${bc.n}</b>Investors · ${bc.wk} new this week</a></div>
     <div class="pipe">${STATUSES.map(s => `<a href="/admin/leads?status=${encodeURIComponent(s)}">${esc(s)}<b>${cnt[s] || 0}</b></a>`).join('')}</div>
+    <h2>Home visits this week (${visits.length})</h2>${visits.length ? visitTable(visits, false) : '<p class="muted">No visits booked this week. <a href="/admin/visits">Set your available hours</a></p>'}
     ${sec('new', 'New leads — call these first', fresh, 'Every new lead has been contacted.')}
     ${sec('overdue', 'Overdue', overdue, 'Nothing overdue.')}
     ${sec('today', 'Due today', today, 'Nothing else due today.')}
     ${sec('none', 'No follow-up set', none, 'Every open lead has a next step.')}
     ${sec('week', 'Coming up this week', upcoming, 'Nothing scheduled this week.')}
     <p class="row" style="margin-top:28px">${chip('AI', d.aiReady())} ${chip('Texting', d.smsReady())} ${chip('Email alerts', d.emailReady())}</p>`, 'today'));
+  });
+
+  // ---------- Home visits ----------
+  r.get('/visits', async (req, res) => {
+    const sc = await getSchedule();
+    const { rows: visits } = await q(`select a.*, s.address, s.name, s.phone from appointments a left join sellers s on s.id = a.seller_id where a.status = 'booked' and a.ends_at > now() order by a.starts_at`);
+    const tOpts = TIMES.map(t => [t, tLabel(t)]);
+    const dayRows = DAYS.map((name, i) => { const h = sc.days[i]; return `<tr><td><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="open_${i}" ${h ? 'checked' : ''} style="width:auto;min-height:0">${name}</label></td><td>${sel(`start_${i}`, tOpts, h ? h[0] : '09:00')}</td><td>${sel(`end_${i}`, tOpts, h ? h[1] : '17:00')}</td></tr>`; }).join('');
+    const today = new Date().toISOString().slice(0, 10);
+    const blocked = sc.blocked.filter(d => d >= today).sort();
+    res.send(page(req, 'Home visits', `<h1>Home visits</h1>
+    <p class="muted">Sellers book these on the website. Each booking emails you a calendar invite, texts the seller a confirmation, and texts a reminder the day before.</p>
+    <div class="card"><h2 style="margin-top:0">Booked visits (${visits.length})</h2>${visits.length ? visitTable(visits) : '<p class="muted">No visits booked yet.</p>'}</div>
+    <form class="card" method="post" action="/admin/visits/settings" style="display:grid;gap:14px"><h2 style="margin:0">When sellers can book</h2>
+      <div class="scroll"><table><tr><th>Day</th><th>From</th><th>Until</th></tr>${dayRows}</table></div>
+      <div class="grid">
+        <label>Visit length (incl. drive time)${sel('slotMin', [[30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours']], sc.slotMin)}</label>
+        <label>Minimum notice${sel('noticeHours', [[2, '2 hours'], [4, '4 hours'], [12, '12 hours'], [18, 'Next day'], [24, '24 hours'], [48, '2 days']], sc.noticeHours)}</label>
+        <label>Book up to${sel('aheadDays', [[7, '1 week ahead'], [14, '2 weeks ahead'], [21, '3 weeks ahead'], [30, '1 month ahead'], [60, '2 months ahead']], sc.aheadDays)}</label>
+        <label>Visits at the same time${sel('perSlot', [[1, '1 (one of us)'], [2, '2'], [3, '3'], [4, '4 (all of us)']], sc.perSlot)}</label>
+      </div>
+      <div><b style="font-size:13px">Days off</b><div class="quick" style="margin-top:6px">${blocked.map(d => `<label><input type="checkbox" name="keep" value="${d}" checked>${fmtDay(d + 'T18:00:00Z')}</label>`).join('') || '<span class="muted">None</span>'}</div>
+        <label style="margin-top:8px;max-width:260px">Add a day off<input type="date" name="add_block" min="${today}"></label></div>
+      <div><button>Save hours</button></div></form>`, 'visits'));
+  });
+  r.post('/visits/settings', async (req, res) => {
+    const b = req.body, sc = await getSchedule(), ok = t => TIMES.includes(t);
+    const days = DAYS.map((_, i) => b[`open_${i}`] && ok(b[`start_${i}`]) && ok(b[`end_${i}`]) && b[`start_${i}`] < b[`end_${i}`] ? [b[`start_${i}`], b[`end_${i}`]] : null);
+    const pick = (v, list, def) => list.includes(+v) ? +v : def;
+    let keep = [].concat(b.keep || []).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(b.add_block || '')) keep.push(b.add_block);
+    await saveSchedule({ days, slotMin: pick(b.slotMin, [30, 45, 60, 90, 120], sc.slotMin), noticeHours: pick(b.noticeHours, [2, 4, 12, 18, 24, 48], sc.noticeHours),
+      aheadDays: pick(b.aheadDays, [7, 14, 21, 30, 60], sc.aheadDays), perSlot: pick(b.perSlot, [1, 2, 3, 4], sc.perSlot), blocked: [...new Set(keep)].sort() });
+    res.redirect('/admin/visits');
+  });
+  r.post('/visit/:id/cancel', async (req, res) => {
+    const { rows: [a] } = await q(`update appointments set status = 'canceled', canceled_by = $2 where id = $1 and status = 'booked' returning *`, [+req.params.id || 0, req.user.name]);
+    if (a?.seller_id) {
+      await q(`update sellers set next_followup_at = now(), status = case when status = 'walkthrough set' then 'contacted' else status end where id = $1`, [a.seller_id]);
+      await logActivity({ sellerId: a.seller_id, user: req.user.name, kind: 'Home visit canceled', body: `Was ${fmtWhen(a.starts_at)}. Call the seller to reschedule.` });
+    }
+    res.redirect(req.get('referer')?.includes('/admin/lead/') ? `/admin/lead/${a?.seller_id}` : '/admin/visits');
   });
 
   // ---------- Leads list ----------
@@ -212,11 +262,13 @@ export function adminRouter(d) {
       q('select created_at, user_name who, kind, body from activities where seller_id = $1', [id]),
       q(`select created_at, case when direction = 'in' then 'Seller' else 'Automatic' end who, case when direction = 'in' then 'Text received' else 'Text sent' end kind, body from messages where seller_id = $1`, [id]),
       q('select name from users order by name')]);
+    const { rows: lv } = await q(`select * from appointments where seller_id = $1 and status = 'booked' and ends_at > now() order by starts_at`, [id]);
     const tl = [...acts, ...msgs].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     const e = s.estimate, digits = String(s.phone || '').replace(/\D/g, '');
     const nextStatus = ['new', 'replied'].includes(s.status) ? 'contacted' : s.status;
     res.send(page(req, 'Lead', `<p class="muted" style="margin:0"><a href="/admin/leads">← All leads</a></p><h1 style="margin-bottom:6px">${esc(s.address)}</h1>
     <div class="row" style="margin-bottom:14px"><span class="pill">${esc(s.status)}</span>${fuBadge(s)}<span class="muted">${esc(s.source)} · came in ${dt(s.created_at)}${s.assigned_to ? ` · ${esc(s.assigned_to)}` : ''}</span>${s.opted_out ? '<span class="pill off">Opted out of texts</span>' : ''}</div>
+    ${lv.map(v => `<div class="card row" style="border-left:5px solid #f2b705;justify-content:space-between"><div><b>Home visit booked:</b> ${fmtWhen(v.starts_at)}</div><form method="post" action="/admin/visit/${v.id}/cancel" onsubmit="return confirm('Cancel this visit? Call the seller to let them know.')"><button class="btn2 sm">Cancel visit</button></form></div>`).join('')}
     ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="sms:${digits}">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}</div>` : ''}
     <div class="two"><div>
       <form class="card" method="post" action="/admin/lead/${id}/log" style="display:grid;gap:12px"><h2 style="margin:0">Log a follow-up</h2>

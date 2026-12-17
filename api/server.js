@@ -4,6 +4,7 @@ import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, money } from './ai.js';
 import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
+import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -75,6 +76,61 @@ app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10,
     afterSellerSaved(s).catch(e => console.error(e));
   } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }
 });
+
+// ---- online home-visit booking ----
+app.get('/api/slots', async (req, res) => {
+  try { res.set('Cache-Control', 'no-store').json(await openSlots()); }
+  catch (e) { console.error(e); res.status(500).json({ error: 'Could not load times.' }); }
+});
+
+app.post('/api/book', express.json({ limit: '50kb' }), limit('book', 6, 3600e3), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const name = clean(b.name, 100), address = clean(b.address, 200), phone = clean(b.phone, 40), email = clean(b.email, 200);
+    if (!name || !address || !normalizePhone(phone)) return res.status(400).json({ error: 'Please enter your name, the property address and a valid phone number.' });
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'Please check your email address.' });
+    const r = await book({ sellerId: null, start: clean(b.start, 40) });
+    if (r.error) return res.status(r.taken ? 409 : 400).json({ error: r.error, taken: !!r.taken });
+    const a = r.appointment, when = fmtWhen(a.starts_at), note = clean(b.note, 1500);
+    const { rows: [s] } = await q(
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent, status, next_followup_at) values ('online booking',$1,$2,$3,$4,$5,$6,'walkthrough set',$7) returning *`,
+      [address, phone, name, email, [`Home visit booked online for ${when}.`, note].filter(Boolean).join(' '), yes(b.sms_consent), a.starts_at]);
+    await q('update appointments set seller_id = $1 where id = $2', [s.id, a.id]);
+    const invite = ics({ id: a.id, start: a.starts_at, end: a.ends_at, summary: `Home visit: ${address}`, location: address,
+      description: [`Seller: ${name}`, `Phone: ${phone}`, email && `Email: ${email}`, note && `Note: ${note}`, API && `Lead: ${API}/admin/lead/${s.id}`].filter(Boolean).join('\n') });
+    const sellerInvite = ics({ id: a.id, start: a.starts_at, end: a.ends_at, summary: `Home visit with ${BRAND}`, location: address,
+      description: `${CONTACT_NAME} with ${BRAND} will meet you at ${address}. Need to change the time? Call or text ${CONTACT_PHONE}.` });
+    res.json({ ok: true, when, day: fmtDay(a.starts_at), time: fmtTime(a.starts_at), start: a.starts_at, end: a.ends_at, ics: sellerInvite, texted: s.sms_consent && smsReady() });
+
+    (async () => {
+      await logActivity({ sellerId: s.id, kind: 'Home visit booked', body: `Booked online for ${when}${note ? `\nNote: ${note}` : ''}` });
+      await alertEmail(`Home visit booked: ${fmtDay(a.starts_at)} ${fmtTime(a.starts_at)} — ${address}`, [
+        `A seller booked a home visit on the website.`, ``, `When: ${when}`, `Address: ${address}`, `Name: ${name}`, `Phone: ${phone}`, email && `Email: ${email}`, note && `Note: ${note}`,
+        ``, `The attached invite adds it to your calendar.`, API && `Open the lead: ${API}/admin/lead/${s.id}`,
+      ], [{ filename: 'home-visit.ics', content: invite, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }]);
+      if (s.sms_consent) {
+        const t = await sendSms(phone, `Hi ${name.split(' ')[0]}, this is ${CONTACT_NAME} with ${BRAND}. You're booked for a home visit at ${address} on ${when}. Need to change it? Reply here or call ${CONTACT_PHONE}. Reply STOP to opt out.`, s.id);
+        if (t.ok) await q('update sellers set last_text_at = now() where id = $1', [s.id]);
+      }
+      if (email) await sendEmail({ to: email, subject: `Your home visit with ${BRAND}: ${when}`,
+        text: `Hi ${name.split(' ')[0]},\n\nThanks for booking. You're all set:\n\n${when}\n${address}\n\nWe'll sit down with you for about 30 to 45 minutes, look at the house together and talk through your options. Family is welcome to join. There's no cost and no obligation.\n\nNeed to change the time? Call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.\n\n${BRAND}\n${SITE}`,
+        attachments: [{ filename: 'home-visit.ics', content: sellerInvite, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }] });
+    })().catch(e => console.error('booking notify', e));
+  } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }
+});
+
+// Day-before reminder text
+async function visitReminders() {
+  if (!smsReady() || !okToTextNow()) return;
+  const { rows } = await q(`select a.id, a.starts_at, s.id sid, s.name, s.phone, s.address from appointments a join sellers s on s.id = a.seller_id
+    where a.status = 'booked' and not a.reminder_sent and a.starts_at between now() + interval '2 hours' and now() + interval '26 hours'
+      and s.sms_consent and not s.opted_out and s.phone is not null`);
+  for (const r of rows) {
+    const t = await sendSms(r.phone, `Reminder from ${BRAND}: ${CONTACT_NAME} will see you ${fmtWhen(r.starts_at)} at ${r.address}. Need to change it? Reply here or call ${CONTACT_PHONE}. Reply STOP to opt out.`, r.sid);
+    await q('update appointments set reminder_sent = true where id = $1', [r.id]);
+    if (!t.ok) console.error('reminder failed', r.id, t.error || t.skipped);
+  }
+}
 
 app.post('/api/estimate', limit('est', 6, 3600e3), upload.array('photos', 8), async (req, res) => {
   try {
@@ -208,8 +264,9 @@ app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsR
 app.get('/', (req, res) => res.redirect(SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(() => {
+migrate().then(migrateSchedule).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
+  setInterval(() => visitReminders().catch(e => console.error('reminders', e)), 15 * 60e3).unref();
 }).catch(e => { console.error('migration failed', e); process.exit(1); });

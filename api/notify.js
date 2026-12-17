@@ -24,10 +24,10 @@ if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
 }
 export const emailReady = () => !!(mailer && env.ALERT_EMAIL);
 
-export async function sendEmail({ to, subject, text, html }) {
+export async function sendEmail({ to, subject, text, html, attachments }) {
   if (!mailer) return { skipped: 'email not configured' };
   try {
-    await mailer.sendMail({ from: env.FROM_EMAIL || env.SMTP_USER, to, subject, text, html });
+    await mailer.sendMail({ from: env.FROM_EMAIL || env.SMTP_USER, to, subject, text, html, attachments });
     return { ok: true };
   } catch (e) {
     console.error('email failed', e.message);
@@ -35,10 +35,10 @@ export async function sendEmail({ to, subject, text, html }) {
   }
 }
 
-export async function alertEmail(subject, lines) {
+export async function alertEmail(subject, lines, attachments) {
   if (!env.ALERT_EMAIL) return { skipped: 'ALERT_EMAIL not set' };
   const text = lines.filter(Boolean).join('\n');
-  return sendEmail({ to: env.ALERT_EMAIL, subject: `[${BRAND}] ${subject}`, text });
+  return sendEmail({ to: env.ALERT_EMAIL, subject: `[${BRAND}] ${subject}`, text, attachments });
 }
 
 let tw = null;

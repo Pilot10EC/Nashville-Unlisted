@@ -91,6 +91,16 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
 .fine{font-size:13px;color:var(--muted);margin:10px 0 0}
 .ok{display:none;margin-top:14px;background:var(--soft);border-radius:12px;padding:14px 16px;border-left:5px solid var(--teal)}
 .ok.show{display:block}
+[hidden]{display:none!important}
+.plab{font-weight:700;font-size:15px;margin:14px 0 8px}#picker .plab:first-child{margin-top:0}
+.pdays{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+.pdays button,.ptimes button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;transition:background .15s,border-color .15s}
+.pdays button{flex:none;min-width:74px;padding:8px 6px;line-height:1.25;text-align:center;font-size:14px}.pdays button b{display:block;font-size:17px}
+.ptimes{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}.ptimes button{min-height:44px;font-weight:600;font-size:15px}
+.pdays button:hover,.ptimes button:hover{border-color:#0f6b6b}
+.pdays button[aria-checked=true],.ptimes button[aria-checked=true]{background:#0f6b6b;border-color:#0f6b6b;color:#fff}
+.pmsg{margin:8px 0 0;font-size:14px;color:var(--muted)}.pmsg:empty{display:none}.pmsg.bad{color:#c43d32;font-weight:600}
+.ok .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .ok .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .bad{border-color:#c43d32!important}
 .cons{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:13px;color:var(--muted);margin-top:12px}
@@ -110,7 +120,7 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
       <h1>Sell your Middle Tennessee house as-is. No listing, no fees.</h1>
       <p class="sub">We live here too. We'll come to your home, sit down with you, and walk through your options, then put a fair written offer in your hands, with the math shown.</p>
       <ul class="hticks"><li>Fair as-is offer with the math shown</li><li>No repairs, no showings, no commissions</li><li>We come to you — anywhere in Middle Tennessee</li><li>No pressure — you pick the closing date</li></ul>
-      <p class="hcall">Rather talk face to face? <a href="#visit">Set up a home visit</a> or call <a href="tel:6153142897" title="1 Peter 3:14 — Be not afraid of their terror, neither be troubled.">(615) 314-2897</a></p>
+      <p class="hcall">Rather talk face to face? <a href="#visit">Schedule a home visit</a> or call <a href="tel:6153142897" title="1 Peter 3:14 — Be not afraid of their terror, neither be troubled.">(615) 314-2897</a></p>
     </div>
     <form class="qcard" id="sellForm" novalidate data-kind="seller">
         <h2>Get your cash offer</h2>
@@ -191,17 +201,27 @@ input,select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12p
       <ul class="opts" aria-label="Options we can talk through"><li>Cash offer, as-is</li><li>Fix up and list</li><li>List with a local agent</li><li>More time to decide</li></ul>
     </div>
     <form class="qcard" id="visitForm" novalidate>
-      <h2>Request a home visit</h2>
+      <h2>Schedule your home visit</h2>
+      <div id="picker">
+        <div class="plab">1. Pick a day</div>
+        <div class="pdays" id="pDays" role="radiogroup" aria-label="Day"></div>
+        <div class="plab">2. Pick a time</div>
+        <div class="ptimes" id="pTimes" role="radiogroup" aria-label="Time"></div>
+        <p class="pmsg" id="pMsg">Loading open times…</p>
+        <div class="plab">3. Your details</div>
+      </div>
+      <input type="hidden" name="start" id="v_start">
       <div class="row2">
         <label for="v_name">Your name<input id="v_name" name="name" required autocomplete="name"></label>
         <label for="v_phone">Phone<input id="v_phone" name="phone" type="tel" required autocomplete="tel"></label>
       </div>
       <label for="v_addr" style="margin-top:12px">Property address<input id="v_addr" name="address" required autocomplete="street-address" placeholder="Street and city"></label>
-      <label for="v_when" style="margin-top:12px">Best time for a visit<select id="v_when" name="when"><option>Weekday morning</option><option>Weekday afternoon</option><option selected>Weekday evening</option><option>Saturday</option><option>Call me to set a time</option></select></label>
+      <label for="v_email" style="margin-top:12px">Email (optional, for a calendar invite)<input id="v_email" name="email" type="email" autocomplete="email"></label>
+      <label for="v_when" id="pFallback" hidden style="margin-top:12px">Best time for a visit<select id="v_when" name="when"><option>Weekday morning</option><option>Weekday afternoon</option><option selected>Weekday evening</option><option>Saturday</option><option>Call me to set a time</option></select></label>
       <label for="v_note" style="margin-top:12px">Anything we should know? (optional)<input id="v_note" name="note" placeholder="e.g. my mom's house, she'll be there too"></label>
-      <label class="cons" for="v_cons"><input type="checkbox" id="v_cons" name="sms_consent"> Text me to confirm the visit (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
-      <button class="btn go" type="submit" style="width:100%;margin-top:14px">Request my home visit</button>
-      <p class="fine">Free, no obligation. We'll call to confirm a day and time.</p>
+      <label class="cons" for="v_cons"><input type="checkbox" id="v_cons" name="sms_consent"> Text me a confirmation and a reminder (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+      <button class="btn go" type="submit" id="v_btn" style="width:100%;margin-top:14px">Book my home visit</button>
+      <p class="fine" id="v_fine">Free, no obligation. You'll get a confirmation right away.</p>
       <div class="ok" role="status"></div>
     </form>
   </div>
@@ -480,7 +500,7 @@ footer p{margin:0 0 8px;font-size:14px;color:var(--muted)}
   <div class="wrap">
     <h2>Let's sit down and talk.</h2>
     <p class="lede" style="margin:0 auto">We'll come to your home anywhere in Middle Tennessee. No call center, no pressure — just your neighbors, laying out your options plainly.</p>
-    <div class="acts"><a class="btn go" href="tel:6153142897" title="1 Peter 3:14 — Be not afraid of their terror, neither be troubled.">Call (615) 314-2897</a><a class="btn ghost" href="sms:6153142897">Send a text</a><a class="btn ghost" href="#visit">Request a home visit</a></div>
+    <div class="acts"><a class="btn go" href="tel:6153142897" title="1 Peter 3:14 — Be not afraid of their terror, neither be troubled.">Call (615) 314-2897</a><a class="btn ghost" href="sms:6153142897">Send a text</a><a class="btn ghost" href="#visit">Schedule a home visit</a></div>
   </div>
 </section>
 <footer class="band">
@@ -626,21 +646,54 @@ function hook(f){
 }
 document.querySelectorAll('form[data-kind]').forEach(hook);
 
-const vf=$('visitForm');
+const vf=$('visitForm'),pDays=$('pDays'),pTimes=$('pTimes'),pMsg=$('pMsg'),vStart=$('v_start'),vBtn=$('v_btn');
+let slots=null,pickDay=null;
+function showFallback(){slots=null;$('picker').hidden=true;$('pFallback').hidden=false;vBtn.textContent='Request my home visit';$('v_fine').textContent="Free, no obligation. We'll call to confirm a day and time.";}
+function drawTimes(){
+  const d=slots.days.find(x=>x.date===pickDay);
+  pTimes.innerHTML=d?d.times.map(t=>`<button type="button" role="radio" aria-checked="${t.start===vStart.value}" data-t="${t.start}">${t.label}</button>`).join(''):'';
+}
+function drawDays(){
+  pDays.innerHTML=slots.days.map(d=>{const [w,...md]=d.label.split(' ');return `<button type="button" role="radio" aria-checked="${d.date===pickDay}" data-d="${d.date}">${w.replace(',','')}<b>${md.join(' ')}</b></button>`;}).join('');
+  drawTimes();
+}
+async function loadSlots(keepMsg){
+  try{
+    const r=await fetch(API+'/api/slots');if(!r.ok)throw 0;
+    slots=await r.json();
+    if(!slots.days.length){showFallback();return;}
+    if(!slots.days.some(d=>d.date===pickDay))pickDay=slots.days[0].date;
+    if(!slots.days.some(d=>d.times.some(t=>t.start===vStart.value)))vStart.value='';
+    drawDays();if(!keepMsg)pMsg.textContent='';
+  }catch(_){showFallback();}
+}
+pDays.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pickDay=b.dataset.d;drawDays();});
+pTimes.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;vStart.value=b.dataset.t;drawTimes();pMsg.textContent='';pMsg.classList.remove('bad');});
+loadSlots();
+const icsLink=t=>URL.createObjectURL(new Blob([t],{type:'text/calendar'}));
 vf.addEventListener('submit',async e=>{
   e.preventDefault();
+  const d=Object.fromEntries(new FormData(vf)),ok=vf.querySelector('.ok'),label=vBtn.textContent;
+  if(slots&&!d.start){pMsg.textContent='Please pick a day and time above.';pMsg.classList.add('bad');pTimes.scrollIntoView({behavior:'smooth',block:'center'});return;}
   if(invalid(vf))return;
-  const d=Object.fromEntries(new FormData(vf)),ok=vf.querySelector('.ok'),b=vf.querySelector('button[type=submit]');
-  const payload={name:d.name,phone:d.phone,address:d.address,sms_consent:!!d.sms_consent,notes:`Home visit requested: ${d.when}.${d.note?' '+d.note:''}`};
-  b.disabled=true;b.textContent='Sending…';
+  vBtn.disabled=true;vBtn.textContent=slots?'Booking…':'Sending…';
   try{
-    const r=await fetch(API+'/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    if(!r.ok)throw new Error();
-    ok.innerHTML=`<b>Thank you, ${esc(d.name.split(' ')[0])}.</b><div>We'll call you shortly to set a ${esc(d.when.toLowerCase().replace('call me to set a time','time'))} visit.</div>`;vf.reset();
+    if(slots){
+      const r=await fetch(API+'/api/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:d.name,phone:d.phone,address:d.address,email:d.email,note:d.note,start:d.start,sms_consent:!!d.sms_consent})});
+      const j=await r.json().catch(()=>({}));
+      if(r.status===409){vStart.value='';await loadSlots(true);pMsg.textContent=j.error||'That time was just taken. Please pick another.';pMsg.classList.add('bad');ok.innerHTML='';return;}
+      if(!r.ok){if(r.status===400&&j.error){ok.innerHTML=`<b>${esc(j.error)}</b>`;ok.classList.add('show');return;}throw new Error();}
+      ok.innerHTML=`<b>You're booked, ${esc(d.name.split(' ')[0])}!</b><div>We'll see you <b>${esc(j.when)}</b> at ${esc(d.address)}.${j.texted?' A confirmation text is on its way.':''} Need to change it? Call or text <a href="tel:${PHONE}">(615) 314-2897</a>.</div><div class="acts"><a class="btn ghost" download="home-visit.ics" href="${icsLink(j.ics)}">Add to my calendar</a></div>`;
+      vf.reset();vStart.value='';loadSlots();
+    }else{
+      const payload={name:d.name,phone:d.phone,address:d.address,email:d.email,sms_consent:!!d.sms_consent,notes:`Home visit requested: ${d.when}.${d.note?' '+d.note:''}`};
+      const r=await fetch(API+'/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(!r.ok)throw new Error();
+      ok.innerHTML=`<b>Thank you, ${esc(d.name.split(' ')[0])}.</b><div>We'll call you shortly to set a ${esc(d.when.toLowerCase().replace('call me to set a time','time'))} visit.</div>`;vf.reset();
+    }
   }catch(_){
-    ok.innerHTML=`<b>Our form hit a snag.</b><div>Tap below to send your request straight to Ryan.</div>${fallback(['Home visit request',`Name: ${d.name}`,`Address: ${d.address}`,`Phone: ${d.phone}`,`Best time: ${d.when}`])}`;
-  }
-  ok.classList.add('show');b.disabled=false;b.textContent='Request my home visit';
+    ok.innerHTML=`<b>Our form hit a snag.</b><div>Tap below to send your request straight to Ryan.</div>${fallback(['Home visit request',`Name: ${d.name}`,`Address: ${d.address}`,`Phone: ${d.phone}`,`Time: ${d.start?new Date(d.start).toLocaleString('en-US',{timeZone:'America/Chicago',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):d.when}`])}`;
+  }finally{ok.classList.toggle('show',!!ok.innerHTML);vBtn.disabled=false;vBtn.textContent=label;}
 });
 vf.addEventListener('input',e=>e.target.classList.remove('bad'));
 
