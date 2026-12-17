@@ -49,7 +49,7 @@ projects:
               - key: CONTACT_NAME
                 value: Ryan
               - key: CONTACT_PHONE
-                value: (615) 998-4244
+                value: (615) 314-2897
               - key: ANTHROPIC_API_KEY
                 sync: false
               - key: ALERT_EMAIL

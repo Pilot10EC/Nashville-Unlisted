@@ -11,7 +11,7 @@ export const SITE = env.SITE_URL || 'https://nashvilleunlisted.com';
 export const API = env.PUBLIC_API_URL || '';
 export const DEALS = env.DEALS_URL || 'https://deals.nashvilleunlisted.com';
 export const CONTACT_NAME = env.CONTACT_NAME || 'Ryan';
-export const CONTACT_PHONE = env.CONTACT_PHONE || '(615) 998-4244';
+export const CONTACT_PHONE = env.CONTACT_PHONE || '(615) 314-2897';
 
 let mailer = null;
 if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
