@@ -1,6 +1,9 @@
 import pg from 'pg';
 
 const url = process.env.DATABASE_URL;
+// Keep SQL date columns as 'YYYY-MM-DD' strings (no timezone shifts).
+pg.types.setTypeParser(1082, v => v);
+
 export const pool = new pg.Pool({
   connectionString: url,
   // Render's internal URL (host without dots) needs no SSL; external URLs do.

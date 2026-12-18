@@ -6,3 +6,12 @@ Website for nashvilleunlisted.com — static site hosted on Render.
 
 Content lives in `src/`. Run `node build.js` to rebuild the private preview (all pages noindex).
 See `LAUNCH.md` for going live, domains and county-page waves.
+
+## Boaz (admin CRM) — `api/`
+
+- **Transactions** (`/admin/tc`): transaction coordinator for assignments, double closes and novations.
+  Checklists and deadlines (`tc-flows.js`), Tennessee SB 909 notice timing, AI contract reader,
+  PDF templates (`tc-docs.js`, attorney review required), milestone updates, daily task email,
+  and private portals for the title company and end buyer (`/tc/p/<token>`).
+- **Moses** (`/admin/moses`): AI assistant that searches Boaz and finds any record or file (`moses.js`).
+- Optional env: `BUYER_ENTITY` (legal name printed on documents, default "Four Neighbors Home Buyers").
