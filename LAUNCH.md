@@ -1,4 +1,6 @@
-# Going live (planned: Monday)
+# Going live
+
+**Launched Dec 17, 2026** at https://4neighborshomebuyers.com (wave 1).
 
 Until launch, the full site is private: it lives under `/preview-5f640143b6/`, every page is
 `noindex, nofollow`, and the root still shows the "Coming soon" page.

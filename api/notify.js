@@ -7,7 +7,7 @@ import { q } from './db.js';
 
 const env = process.env;
 export const BRAND = 'Four Neighbors Home Buyers';
-export const SITE = env.SITE_URL || 'https://nashvilleunlisted.com';
+export const SITE = env.SITE_URL || 'https://4neighborshomebuyers.com';
 export const API = env.PUBLIC_API_URL || '';
 export const DEALS = env.DEALS_URL || 'https://deals.nashvilleunlisted.com';
 export const CONTACT_NAME = env.CONTACT_NAME || 'Ryan';

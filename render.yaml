@@ -3,7 +3,7 @@ projects:
     environments:
       - name: Production
         services:
-          # Public website (nashvilleunlisted.com)
+          # Public website (4neighborshomebuyers.com; nashvilleunlisted.com should 301 to it)
           - type: web
             runtime: static
             name: nashville-unlisted
@@ -11,6 +11,8 @@ projects:
             buildCommand: echo "static site"
             staticPublishPath: ./site
             domains:
+              - 4neighborshomebuyers.com
+              - www.4neighborshomebuyers.com
               - nashvilleunlisted.com
               - www.nashvilleunlisted.com
 
@@ -45,7 +47,7 @@ projects:
               - key: PUBLIC_API_URL
                 value: https://nashville-unlisted-api.onrender.com
               - key: SITE_URL
-                value: https://nashvilleunlisted.com
+                value: https://4neighborshomebuyers.com
               - key: CONTACT_NAME
                 value: Ryan
               - key: CONTACT_PHONE
