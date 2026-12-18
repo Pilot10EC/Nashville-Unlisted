@@ -3,7 +3,7 @@ projects:
     environments:
       - name: Production
         services:
-          # Public website (4neighborshomebuyers.com; nashvilleunlisted.com should 301 to it)
+          # Seller website (4neighborshomebuyers.com)
           - type: web
             runtime: static
             name: nashville-unlisted
@@ -13,10 +13,8 @@ projects:
             domains:
               - 4neighborshomebuyers.com
               - www.4neighborshomebuyers.com
-              - nashvilleunlisted.com
-              - www.nashvilleunlisted.com
 
-          # Investor site (deals.nashvilleunlisted.com)
+          # Investor site: Nashville Unlisted (nashvilleunlisted.com)
           - type: web
             runtime: static
             name: nashville-unlisted-deals
@@ -24,6 +22,8 @@ projects:
             buildCommand: echo "static site"
             staticPublishPath: ./deals
             domains:
+              - nashvilleunlisted.com
+              - www.nashvilleunlisted.com
               - deals.nashvilleunlisted.com
 
           # API: leads, AI photo estimator, texting, deal sheets, admin

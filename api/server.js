@@ -2,7 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, money } from './ai.js';
-import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND } from './notify.js';
+import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
@@ -178,7 +178,7 @@ app.post('/api/buyers', express.json({ limit: '50kb' }), limit('buyer', 10, 3600
       [clean(b.name, 100), clean(b.company, 100), email, phone, clean(b.strategy, 60), clean(b.maxPrice, 40), clean(b.areas, 300), yes(b.sms_consent)]);
     res.json({ ok: true });
     alertEmail(`New buyer: ${r.name || r.email}`, [`Name: ${r.name}`, r.company && `Company: ${r.company}`, `Email: ${r.email}`, `Phone: ${r.phone || '-'}`, `Strategy: ${r.strategy}`, `Max price: ${r.max_price}`, `Areas: ${r.areas || 'any'}`]).catch(() => {});
-    if (r.sms_consent && r.phone) sendSms(r.phone, `You're on the ${BRAND} buyers list. We'll text off-market deals that fit ${r.areas || 'Middle Tennessee'}${r.max_price ? ` up to ${r.max_price}` : ''}. Reply STOP to opt out.`).catch(() => {});
+    if (r.sms_consent && r.phone) sendSms(r.phone, `You're on the ${INVESTOR_BRAND} buyers list. We'll text off-market deals that fit ${r.areas || 'Middle Tennessee'}${r.max_price ? ` up to ${r.max_price}` : ''}. Reply STOP to opt out.`).catch(() => {});
   } catch (e) { console.error(e); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }
 });
 
@@ -203,7 +203,7 @@ app.get('/deal/:id', async (req, res) => {
 export function dealHtml(d, photos) {
   const f = d.facts, s = d.sheet || {};
   const num = (label, v) => v ? `<div><b>${esc(/^\d+$/.test(String(v)) ? money(+v) : v)}</b>${label}</div>` : '';
-  return `<p class="crumb"><a href="${DEALS}">${BRAND} Deals</a> · Off-market deal</p>
+  return `<p class="crumb"><a href="${DEALS}">${INVESTOR_BRAND} Deals</a> · Off-market deal</p>
   <h1>${esc(s.headline || d.address)}</h1>
   <p class="lede">${esc(d.city || '')}${f.beds ? ` · ${esc(f.beds)} bd` : ''}${f.baths ? ` / ${esc(f.baths)} ba` : ''}${f.sqft ? ` · ${esc(f.sqft)} sq ft` : ''}${f.year ? ` · built ${esc(f.year)}` : ''}</p>
   <div class="nums">${num('Price', f.price)}${num('ARV', f.arv)}${num('Est. repairs', f.repairs)}${num('Rent estimate', f.rent)}</div>
@@ -214,14 +214,14 @@ export function dealHtml(d, photos) {
   ${s.ideal_for?.length ? `<p><b>Good fit for:</b> ${s.ideal_for.map(esc).join(', ')}</p>` : ''}
   ${f.access ? `<p><b>Showings:</b> ${esc(f.access)}</p>` : ''}
   <div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers. Not on the list yet? <a href="${DEALS}/#join">Join here</a>.</div>
-  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${BRAND} is a real estate investor, not a licensed broker, and is selling its equitable interest in a purchase contract.</p>`;
+  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${INVESTOR_BRAND} is a real estate investor, not a licensed broker. Unless stated otherwise, this deal is offered as an assignment of our equitable interest in a purchase contract; we do not hold title to the property.</p>`;
 }
 
 export function page(title, body) {
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · ${BRAND}</title>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · ${INVESTOR_BRAND}</title>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700;800&display=swap" rel="stylesheet">
 <style>:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;font:17px/1.6 "Public Sans",system-ui,sans-serif;color:#1c2629;background:#fff}main{max-width:860px;margin:0 auto;padding:32px 16px 64px}h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:.2em 0}h2{font-size:21px;margin:1.4em 0 .4em}a{color:#0f6b6b}.crumb,.lede,.fine{color:#4d5b5e}.fine{font-size:13px}.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:18px 0}.nums div{background:#f3f6f6;border-radius:12px;padding:14px;color:#4d5b5e;font-size:14px}.nums b{display:block;font-size:24px;color:#1c2629}.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin:18px 0}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px}.cta{background:#0f6b6b;color:#fff;border-radius:12px;padding:16px 18px;margin:24px 0}.cta a{color:#fff;font-weight:700}</style>
-<link rel="icon" href="https://4neighborshomebuyers.com/img/favicon-64.png"></head><body><header style="background:#fff;border-bottom:3px solid #f2b705;padding:10px 16px"><a href="${DEALS}"><img src="https://4neighborshomebuyers.com/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" style="height:72px;width:auto;display:block;margin:0 auto"></a></header><main>${body}</main></body></html>`;
+<link rel="icon" href="https://deals.nashvilleunlisted.com/img/favicon-64.png"></head><body><header style="background:#fff;border-bottom:3px solid #f2b705;padding:10px 16px"><a href="${DEALS}"><img src="https://deals.nashvilleunlisted.com/img/logo-teal-sm.png" alt="${INVESTOR_BRAND}" style="height:72px;width:auto;display:block;margin:0 auto"></a></header><main>${body}</main></body></html>`;
 }
 
 // ---- inbound SMS from Twilio ----

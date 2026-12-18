@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
-import { API, BRAND } from './notify.js';
+import { API, BRAND, INVESTOR_BRAND } from './notify.js';
 import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen } from './schedule.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -460,7 +460,7 @@ export function adminRouter(d) {
     for (const b of m) {
       let sent = false;
       if (b.sms_consent && b.phone) sent = !!(await d.sendSms(b.phone, `${s.sms_text || s.headline} ${url} Reply STOP to opt out.`)).ok || sent;
-      if (b.email) sent = !!(await d.sendEmail({ to: b.email, subject: `Off-market deal: ${s.headline || x.city}`, text: `${s.headline}\n\n${s.summary || ''}\n\nPrice: ${$(x.facts.price)}  ARV: ${$(x.facts.arv)}  Repairs: ${$(x.facts.repairs)}\n\nPhotos and details: ${url}\n\nYou're receiving this because you joined the ${BRAND} buyers list. Reply "remove" to unsubscribe.` })).ok || sent;
+      if (b.email) sent = !!(await d.sendEmail({ to: b.email, subject: `Off-market deal: ${s.headline || x.city}`, text: `${s.headline}\n\n${s.summary || ''}\n\nPrice: ${$(x.facts.price)}  ARV: ${$(x.facts.arv)}  Repairs: ${$(x.facts.repairs)}\n\nPhotos and details: ${url}\n\nYou're receiving this because you joined the ${INVESTOR_BRAND} buyers list. Reply "remove" to unsubscribe.` })).ok || sent;
       if (sent) { n++; await logActivity({ buyerId: b.id, user: req.user.name, kind: 'Deal sent', body: s.headline || x.city }); }
     }
     await q('update deals set sent_at = now(), sent_count = $1 where id = $2', [n, id]);

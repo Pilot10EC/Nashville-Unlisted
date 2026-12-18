@@ -7,9 +7,11 @@ import { q } from './db.js';
 
 const env = process.env;
 export const BRAND = 'Four Neighbors Home Buyers';
+// Investor-facing brand: deals site, deal pages, buyer texts and emails.
+export const INVESTOR_BRAND = env.INVESTOR_BRAND || 'Nashville Unlisted';
 export const SITE = env.SITE_URL || 'https://4neighborshomebuyers.com';
 export const API = env.PUBLIC_API_URL || '';
-export const DEALS = env.DEALS_URL || 'https://deals.nashvilleunlisted.com';
+export const DEALS = env.DEALS_URL || 'https://nashvilleunlisted.com';
 export const CONTACT_NAME = env.CONTACT_NAME || 'Ryan';
 export const CONTACT_PHONE = env.CONTACT_PHONE || '(615) 314-2897';
 
