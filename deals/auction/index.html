@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, follow">
+<title>Live auction | Nashville Unlisted</title>
+<meta name="description" content="Watch live video from the house and bid online in real time. Off-market Middle Tennessee investment property.">
+<link rel="icon" type="image/png" sizes="64x64" href="/img/favicon-64.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0f1719;--panel:#162124;--panel2:#1c2a2e;--ink:#e8eeee;--muted:#9fb0b2;--line:#2a3a3e;--teal:#3fb3ad;--tealbtn:#1f8f89;--hot:#f2b705;--red:#e0453a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--teal)}h1,h2,h3{line-height:1.1;margin:0 0 .45em;font-weight:800}
+header.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:3px solid var(--hot)}
+header.top .in{display:flex;align-items:center;gap:16px;min-height:62px;padding:0 max(4vw,16px)}
+header.top img{height:58px;width:auto;display:block}header.top .back{margin-left:auto;color:var(--muted);font-weight:600;font-size:15px;text-decoration:none}
+main{max-width:1200px;margin:0 auto;padding:24px max(4vw,16px) 70px}
+h1{font-size:clamp(26px,3.6vw,40px)}.lede{color:var(--muted);margin:0 0 18px}.fine{color:var(--muted);font-size:13px}
+.room{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr);grid-template-areas:'v p' 'd p';grid-template-rows:auto 1fr;gap:0 20px;align-items:start}.room>.va{grid-area:v}.room>.panel{grid-area:p}.room>#details{grid-area:d}@media(max-width:880px){.room{grid-template-columns:1fr;grid-template-areas:'v' 'p' 'd';grid-template-rows:auto}.panel{position:static!important;margin-bottom:10px}}
+.vid{position:relative;background:#000;border:1px solid var(--line);border-radius:14px;overflow:hidden;aspect-ratio:16/9}.vid video{width:100%;height:100%;object-fit:contain;display:block}
+.vid .ov{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;font-weight:600;color:var(--muted)}
+.badge{position:absolute;top:12px;left:12px;background:var(--red);color:#fff;font-weight:800;font-size:13px;padding:4px 10px;border-radius:6px;letter-spacing:.06em}.badge::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:6px;animation:p 1.2s infinite}@keyframes p{50%{opacity:.25}}
+.snd{position:absolute;bottom:12px;right:12px;background:#fff;color:#1c2629;border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;position:sticky;top:80px}
+.st{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}.st.live{color:var(--red)}
+.big{font-size:46px;font-weight:800;line-height:1.05;margin:2px 0}.sub{color:var(--muted);font-size:14px}
+.clock{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}.clock.hot{color:var(--red)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.row2>div{background:var(--bg);border-radius:10px;padding:10px}
+.qb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.panel button{width:100%;min-height:50px;border:0;border-radius:10px;background:var(--tealbtn);color:#fff;font:700 16px "Public Sans",sans-serif;cursor:pointer}
+.panel button.alt{background:transparent;color:var(--ink);border:2px solid var(--teal)}.panel button:disabled{opacity:.45;cursor:default}
+.panel input{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:16px "Public Sans",sans-serif;background:var(--bg);color:var(--ink)}
+.panel label{display:grid;gap:4px;font-size:13px;font-weight:700;margin-top:10px}.panel .ck{display:flex;gap:8px;align-items:flex-start;font-weight:500}.panel .ck input{width:auto;min-height:0;margin-top:4px}
+.terms{max-height:230px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;white-space:pre-wrap;margin-top:10px;color:var(--muted)}
+.msg{margin-top:10px;padding:10px 12px;border-radius:10px;font-weight:600;display:none}.msg.err{display:block;background:#4a1d19;color:#ffd5cf}.msg.ok{display:block;background:#123b38;color:#c9f2ee}
+.lead{background:#123b38;color:#c9f2ee;border-radius:10px;padding:10px 12px;font-weight:700;margin-top:10px}.out{background:#4a3a05;color:#ffe9a6}
+.hist{list-style:none;padding:0;margin:8px 0 0;font-size:14px}.hist li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}.hist li.me{font-weight:800;color:var(--teal)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:18px 0}.nums div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--muted);font-size:14px}.nums b{display:block;font-size:22px;color:var(--ink)}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:18px 0}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px}
+ul.pts{color:var(--muted);padding-left:20px}
+</style>
+</head>
+<body>
+<header class="top"><div class="in"><a href="/"><img src="/img/logo-light-sm.png" alt="Nashville Unlisted" width="480" height="206"></a><a class="back" href="/#auctions">← All auctions &amp; deals</a></div></header>
+<main>
+  <p class="sub" style="margin:0">Live online auction</p>
+  <h1 id="title">Loading auction…</h1>
+  <p class="lede" id="lede"></p>
+  <div class="room" id="room" hidden>
+    <div class="va">
+      <div class="vid"><video id="v" playsinline autoplay muted></video><div class="ov" id="ov">Live video from the house starts when we go on air.</div><span class="badge" id="badge" hidden>LIVE</span><button class="snd" id="snd" hidden>Tap for sound</button></div>
+      <p class="fine" id="auct"></p>
+    </div>
+    <aside class="panel" aria-live="polite">
+      <div class="st" id="st">Loading…</div>
+      <div class="sub" id="hlabel">Current bid</div>
+      <div class="big" id="high">—</div>
+      <div class="sub" id="reserve"></div>
+      <div class="row2"><div><div class="sub" id="clabel">Time left</div><div class="clock" id="clock">—</div></div><div><div class="sub">Bids · Bidders</div><div class="clock" id="counts">0 · 0</div></div></div>
+      <div id="bidbox" hidden>
+        <div class="sub">You are paddle <b id="mypad"></b> · <a href="#" id="notme">Not you?</a></div>
+        <div id="standing"></div>
+        <div class="qb" id="quick"></div>
+        <label>Or enter your bid<input id="amt" inputmode="numeric" placeholder="$"></label>
+        <button id="place" style="margin-top:8px">Place bid</button>
+      </div>
+      <div id="regbox">
+        <p style="margin:12px 0 0"><b>Register to bid.</b> It takes a minute. Bids are binding.</p>
+        <form id="reg" novalidate>
+          <label>Full name<input name="name" required autocomplete="name"></label>
+          <label>Company (optional)<input name="company" autocomplete="organization"></label>
+          <label>Email<input name="email" type="email" required autocomplete="email"></label>
+          <label>Mobile<input name="phone" type="tel" required autocomplete="tel"></label>
+          <div class="terms" id="terms" tabindex="0"></div>
+          <label class="ck"><input type="checkbox" name="terms"> I have read and agree to the auction terms. I understand every bid is binding.</label>
+          <label class="ck"><input type="checkbox" name="sms_consent"> Text me about this auction and future deals (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+          <button style="margin-top:12px">Register and bid</button>
+        </form>
+      </div>
+      <div class="msg" id="msg"></div>
+      <h3 style="margin:18px 0 0;font-size:16px">Bid history</h3>
+      <ul class="hist" id="hist"><li class="sub">No bids yet.</li></ul>
+    </aside>
+    <div id="details"></div>
+  </div>
+</main>
+<script>
+(function(){
+const qs=new URLSearchParams(location.search);
+// Local testing only: ?api=http://localhost:PORT
+const API=(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&qs.get('api'))||'https://nashville-unlisted-api.onrender.com';
+window.NU_API=API;
+const ID=+(location.pathname.match(/\/auction\/(\d+)/)||[])[1]||+qs.get('id')||0;
+const KEY='nu_bid_'+ID;let token=null;try{token=localStorage.getItem(KEY)}catch(e){}
+const TZ='America/Chicago';
+const $=i=>document.getElementById(i),usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=d=>new Date(d).toLocaleString('en-US',{timeZone:TZ,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const auth=()=>token?{Authorization:'Bearer '+token}:{};
+let me=null,S=null,off=0,pc=null,wantVideo=false;
+function say(t,ok){const m=$('msg');m.textContent=t;m.className='msg '+(ok?'ok':'err');if(ok)setTimeout(()=>{m.className='msg'},4000)}
+function setMe(p){me=p;$('mypad').textContent=p?'#'+p:'';$('regbox').hidden=!!p;$('bidbox').hidden=!p}
+
+// ---- WebRTC (WHEP playback) ----
+async function nuIce(){try{const r=await fetch(API+'/api/auction-ice');return (await r.json()).iceServers}catch(e){return[{urls:'stun:stun.cloudflare.com:3478'}]}}
+function gathered(pc){return new Promise(ok=>{if(pc.iceGatheringState==='complete')return ok();const t=setTimeout(ok,3000);pc.addEventListener('icegatheringstatechange',()=>{if(pc.iceGatheringState==='complete'){clearTimeout(t);ok()}})})}
+const noV6=s=>s.split('\r\n').filter(l=>!(l.startsWith('a=candidate:')&&/ IP6 |:[0-9a-f]*:[0-9a-f]*:/i.test(l))).join('\r\n');
+async function play(){if(pc)return;try{pc=new RTCPeerConnection({iceServers:await nuIce(),bundlePolicy:'max-bundle'});
+ pc.addTransceiver('video',{direction:'recvonly'});pc.addTransceiver('audio',{direction:'recvonly'});
+ const ms=new MediaStream();$('v').srcObject=ms;pc.ontrack=e=>{ms.addTrack(e.track);$('ov').hidden=true;$('badge').hidden=false;$('snd').hidden=!$('v').muted};
+ pc.onconnectionstatechange=()=>{if(pc&&['failed','disconnected','closed'].includes(pc.connectionState)){stopPlay();setTimeout(()=>{if(wantVideo)play()},3000)}};
+ const o=await pc.createOffer();await pc.setLocalDescription(o);await gathered(pc);
+ const r=await fetch(S.whep,{method:'POST',headers:{'Content-Type':'application/sdp'},body:noV6(pc.localDescription.sdp)});
+ if(!r.ok)throw new Error('play '+r.status);await pc.setRemoteDescription({type:'answer',sdp:await r.text()});
+ }catch(e){stopPlay();$('ov').textContent='Connecting to live video…';setTimeout(()=>{if(wantVideo)play()},4000)}}
+function stopPlay(){if(pc){try{pc.close()}catch(e){}}pc=null;$('badge').hidden=true;$('ov').hidden=false;$('ov').textContent=S&&S.status==='ended'?'The auction has ended.':'Live video from the house starts when we go on air.'}
+$('snd').onclick=()=>{$('v').muted=false;$('v').play();$('snd').hidden=true};
+
+// ---- live state ----
+function render(s){S=s;off=Date.parse(s.now)-Date.now();
+ const st=$('st');st.className='st'+(s.status==='live'?' live':'');
+ st.textContent=s.status==='live'?'● Bidding is open':s.status==='scheduled'?'Bidding opens '+fmt(s.startsAt):s.status==='ended'?'Auction ended':s.status==='canceled'?'Auction canceled':'Coming soon';
+ $('hlabel').textContent=s.status==='ended'?(s.result==='sold'?'Winning bid':'High bid'):s.high?'Current bid':'Starting bid';
+ $('high').textContent=s.high?usd(s.high.amount):usd(s.startingBid);
+ $('reserve').textContent=s.status==='ended'?(s.result==='sold'?'Sold to paddle #'+s.high.paddle:s.result==='reserve not met'?'Reserve not met':s.result==='no bids'?'No bids':''):(s.high?'Paddle #'+s.high.paddle+' · ':'')+(s.reserve==='none'?'No reserve':'Reserve '+s.reserve);
+ $('counts').textContent=s.bidCount+' · '+s.bidders;
+ $('hist').innerHTML=s.bids.length?s.bids.map(b=>'<li class="'+(b.paddle===me?'me':'')+'"><span>#'+b.paddle+(b.paddle===me?' (you)':'')+'</span><span>'+usd(b.amount)+'</span></li>').join(''):'<li class="sub">No bids yet.</li>';
+ const open=s.status==='live';
+ $('quick').innerHTML=[1,2,5].map(k=>{const v=s.nextMin+(k-1)*s.increment;return '<button class="alt" data-v="'+v+'" '+(open?'':'disabled')+'>'+usd(v)+'</button>'}).join('');
+ $('place').disabled=!open;$('amt').placeholder=usd(s.nextMin)+' or more';
+ const lead=me&&s.high&&s.high.paddle===me,bidOn=me&&s.bids.some(b=>b.paddle===me);
+ $('standing').innerHTML=s.status==='ended'?(lead&&s.result==='sold'?'<div class="lead">You won! Check your email for next steps.</div>':''):lead?'<div class="lead">You are the high bidder.</div>':bidOn?'<div class="lead out">You have been outbid.</div>':'';
+ if(['ended','canceled'].includes(s.status)&&!me)$('regbox').hidden=true;
+ wantVideo=!!(s.onAir&&s.whep);if(wantVideo&&!pc)play();if(!wantVideo&&pc)stopPlay();
+ tick();}
+function tick(){if(!S)return;const now=Date.now()+off;let t,lab;
+ if(S.status==='scheduled'){t=Date.parse(S.startsAt)-now;lab='Opens in'}else if(S.status==='live'){t=Date.parse(S.endsAt)-now;lab=Date.parse(S.endsAt)>Date.parse(S.scheduledEnd)?'Extended · time left':'Time left'}else{$('clock').textContent='—';$('clabel').textContent='Time left';return}
+ t=Math.max(0,t);const d=Math.floor(t/864e5),h=Math.floor(t%864e5/36e5),m=Math.floor(t%36e5/6e4),sec=Math.floor(t%6e4/1e3);
+ $('clabel').textContent=lab;$('clock').textContent=d?d+'d '+h+'h':(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0');
+ $('clock').className='clock'+(S.status==='live'&&t<S.softCloseSec*1000+1?' hot':'');}
+setInterval(tick,250);
+
+function details(a,d,photos){
+ document.title=a.title+' · Live auction | Nashville Unlisted';
+ $('title').textContent=a.title;
+ $('lede').textContent=[d&&d.city,d&&d.beds&&d.baths&&d.beds+' bd / '+d.baths+' ba',d&&d.sqft&&d.sqft+' sq ft','Bidding opens '+fmt(a.startsAt)+' Central'].filter(Boolean).join(' · ');
+ $('auct').textContent='Auctioneer: '+(a.auctioneer||'to be announced')+'. Online bidding only. Video and bids are recorded.';
+ $('terms').textContent=a.terms;
+ if(!d){$('details').innerHTML='';return}
+ const n=(l,v)=>v?'<div><b>'+(/^\d+$/.test(String(v))?usd(+v):esc(v))+'</b>'+l+'</div>':'';
+ const list=(h,a)=>a&&a.length?'<h2 style="font-size:21px;margin-top:1.2em">'+h+'</h2><ul class="pts">'+a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
+ $('details').innerHTML='<div class="nums">'+n('ARV',d.arv)+n('Est. repairs',d.repairs)+n('Rent estimate',d.rent)+(d.year?n('Year built',d.year):'')+'</div>'
+  +(photos.length?'<div class="gal">'+photos.map(u=>'<img src="'+esc(u)+'" alt="Property photo" loading="lazy">').join('')+'</div>':'')
+  +(d.summary?'<p>'+esc(d.summary)+'</p>':'')+list('Highlights',d.highlights)+list('Repair scope',d.repairScope)
+  +(d.access?'<p><b>Showings before the auction:</b> '+esc(d.access)+'</p>':'')
+  +'<p class="fine">Figures are estimates provided for convenience; verify everything, including ARV, repairs and rents, before bidding. Nashville Unlisted is the investor brand of Four Neighbors Home Buyers, a real estate investor. This auction sells an assignment of our purchase contract, not a deed. Questions: call or text <a href="tel:6153142897">(615) 314-2897</a>.</p>';
+}
+
+async function load(){
+ if(!ID){$('title').textContent='Auction not found';return}
+ try{const r=await fetch(API+'/api/auction/'+ID,{headers:auth()});if(!r.ok)throw 0;const j=await r.json();
+  details(j.auction,j.deal,j.photos);$('room').hidden=false;setMe(j.me&&j.me.paddle);render(j.state);
+  const es=new EventSource(API+'/api/auction/'+ID+'/events');es.onmessage=e=>render(JSON.parse(e.data));es.onerror=()=>{$('st').textContent='Reconnecting…'};
+ }catch(e){$('title').textContent="That auction isn't available";$('lede').innerHTML='<a href="/">See current deals</a>'}}
+load();
+
+async function bid(v){if(!v)return;if(!confirm('Place a binding bid of '+usd(v)+'?'))return;
+ $('place').disabled=true;try{const r=await fetch(API+'/api/auction/'+ID+'/bid',{method:'POST',headers:{'Content-Type':'application/json',...auth()},body:JSON.stringify({amount:v})});const j=await r.json();
+ if(j.state)render(j.state);if(r.status===401){setMe(null);return say('Please register to bid.')}if(!r.ok)return say(j.error||'Bid failed.');$('amt').value='';say('Bid placed: '+usd(v),true)}
+ catch(e){say('Connection problem. Please try again.')}finally{if(S&&S.status==='live')$('place').disabled=false}}
+$('quick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)bid(+b.dataset.v)});
+$('place').addEventListener('click',()=>bid(Math.round(+$('amt').value.replace(/[^0-9.]/g,''))));
+$('notme').onclick=e=>{e.preventDefault();try{localStorage.removeItem(KEY)}catch(_){}token=null;setMe(null);if(S)render(S)};
+$('reg').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));d.terms=f.terms.checked;d.sms_consent=f.sms_consent.checked;
+ if(!d.terms)return say('Please read and accept the auction terms.');
+ const b=f.querySelector('button');b.disabled=true;
+ try{const r=await fetch(API+'/api/auction/'+ID+'/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});const j=await r.json();
+  if(!r.ok)return say(j.error||'Registration failed.');token=j.token;try{localStorage.setItem(KEY,token)}catch(_){}
+  setMe(j.paddle);say('You are registered. Paddle #'+j.paddle,true);if(S)render(S)}catch(_){say('Connection problem. Please try again.')}finally{b.disabled=false}});
+})();
+</script>
+</body>
+</html>

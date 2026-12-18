@@ -56,7 +56,7 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#top"><img src="/img/logo-light-sm.png" alt="Nashville Unlisted" width="480" height="206"><small>Deals</small></a>
-    <nav class="links" aria-label="Sections"><a href="#deals">Available deals</a><a href="#buy">How to buy</a><a href="#faq">FAQ</a></nav>
+    <nav class="links" aria-label="Sections"><a href="#auctions" id="aucLink" hidden>Live auctions</a><a href="#deals">Available deals</a><a href="#buy">How to buy</a><a href="#faq">FAQ</a></nav>
     <a class="btn go" href="#join" style="min-height:42px;font-size:15px">Join the buyers list</a>
   </div>
 </header>
@@ -102,6 +102,27 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
       </div>
       <p class="sample">Example of the format — not a current property. Spread = ARV minus price minus repairs, before your holding and selling costs.</p>
     </div>
+  </div>
+</section>
+
+<style>
+.auc{background:var(--bg)}
+.auc .grid{margin-top:24px}
+.acard{display:block;text-decoration:none;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.acard:hover{border-color:var(--hot)}
+.acard .ph{aspect-ratio:16/9;background:var(--panel2) center/cover no-repeat;position:relative}
+.acard .tag{position:absolute;top:10px;left:10px;background:#c62828;color:#fff;font-weight:800;font-size:12px;letter-spacing:.06em;padding:4px 9px;border-radius:6px}
+.acard .tag.soon{background:var(--hot);color:#1c2629}
+.acard .in{padding:16px}
+.acard .when{color:var(--hot);font-weight:700;font-size:14px}
+.acard h3{margin:6px 0 8px}
+.acard .meta{color:var(--muted);font-size:14px}
+</style>
+<section class="band auc" id="auctions" hidden>
+  <div class="wrap">
+    <h2>Live auctions</h2>
+    <p class="lede">Watch live video from inside the house and bid online in real time. Register in a minute; bids are binding, so walk the numbers first.</p>
+    <div class="grid" id="aucGrid"></div>
   </div>
 </section>
 
@@ -253,6 +274,18 @@ const faqs=[
   ["Do you charge to be on the list?","No. Joining is free and you can unsubscribe anytime."]
 ];
 $('faqList').innerHTML=faqs.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
+
+fetch(API+'/api/auctions').then(r=>r.ok?r.json():[]).then(list=>{
+  if(!list.length)return;
+  $('auctions').hidden=false;$('aucLink').hidden=false;
+  const fmt=d=>new Date(d).toLocaleString('en-US',{timeZone:'America/Chicago',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const usd=n=>'$'+Math.round(n).toLocaleString('en-US');
+  $('aucGrid').innerHTML=list.map(a=>{
+    const tag=a.status==='live'?'<span class="tag">● LIVE NOW</span>':a.status==='scheduled'?'<span class="tag soon">UPCOMING</span>':'<span class="tag" style="background:#4d5b5e">ENDED</span>';
+    const when=a.status==='live'?'Bidding open now':a.status==='scheduled'?'Opens '+fmt(a.startsAt)+' CT':'Ended';
+    return `<a class="acard" href="${esc(a.url)}"><div class="ph" style="${a.photo?`background-image:url('${esc(a.photo)}')`:''}">${tag}</div><div class="in"><span class="when">${esc(when)}</span><h3>${esc(a.title)}</h3><div class="meta">${esc(a.city||'Middle TN')}${a.beds&&a.baths?` · ${esc(a.beds)} bd / ${esc(a.baths)} ba`:''} · ${a.high?'Current bid '+usd(a.high):'Starting bid '+usd(a.startingBid)}</div></div></a>`;
+  }).join('');
+}).catch(()=>{});
 
 fetch(API+'/api/deals').then(r=>r.ok?r.json():[]).then(list=>{
   if(!list.length)return;

@@ -15,3 +15,6 @@ See `LAUNCH.md` for going live, domains and county-page waves.
   and private portals for the title company and end buyer (`/tc/p/<token>`).
 - **Moses** (`/admin/moses`): AI assistant that searches Boaz and finds any record or file (`moses.js`).
 - Optional env: `BUYER_ENTITY` (legal name printed on documents, default "Four Neighbors Home Buyers").
+- **Live auctions** (`/admin/auctions`, `auction.js`): online-only live auctions of assignment deals.
+  Investors watch live video from the house and register and bid at `nashvilleunlisted.com/auction/<id>`
+  (`deals/auction/index.html`). See `AUCTIONS.md`.

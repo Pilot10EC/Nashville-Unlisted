@@ -4,6 +4,7 @@ import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, readContract, money } from './ai.js';
 import { migrateTC, tcAdmin, tcPortal, tcTick } from './tc.js';
 import { migrateMoses, mosesAdmin } from './moses.js';
+import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealth } from './auction.js';
 import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
@@ -21,7 +22,7 @@ app.use('/api', (req, res, next) => {
     res.set('Access-Control-Allow-Origin', o);
     res.set('Vary', 'Origin');
     res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-    res.set('Access-Control-Allow-Headers', 'Content-Type');
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -199,7 +200,9 @@ app.get('/deal/:id', async (req, res) => {
   const { rows: [d] } = await q('select * from deals where id = $1 and published', [+req.params.id || 0]);
   if (!d) return res.status(404).send(page('Deal not found', `<h1>That deal isn't available</h1><p>It may be under contract. <a href="${DEALS}/#join">Join the buyers list</a> to see new deals first.</p>`));
   const { rows: photos } = await q('select id from deal_photos where deal_id = $1 order by id', [d.id]);
-  res.send(page(d.sheet?.headline || d.address, dealHtml(d, photos)));
+  const { rows: [au] } = await q(`select id, status, starts_at from auctions where deal_id = $1 and published and status in ('scheduled','live') order by starts_at limit 1`, [d.id]);
+  const banner = au ? `<div class="cta" style="background:#c62828"><b>${au.status === 'live' ? '● Live auction happening now.' : `Live online auction: ${new Date(au.starts_at).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} Central.`}</b> Watch live video from the house and bid online. <a href="${DEALS}/auction/${au.id}">Go to the auction</a></div>` : '';
+  res.send(page(d.sheet?.headline || d.address, banner + dealHtml(d, photos)));
 });
 
 export function dealHtml(d, photos) {
@@ -261,18 +264,20 @@ async function followUps() {
   }
 }
 
-app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), email: emailReady() }));
+app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), email: emailReady(), auctionVideo: auctionHealth().video }));
+auctionPublic(app, { page, dealHtml });
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
 app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
-  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin()] }));
+  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin()] }));
 app.use('/tc', tcPortal(docUpload));
 app.get('/', (req, res) => res.redirect(SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(migrateSchedule).then(migrateTC).then(migrateMoses).then(() => {
+migrate().then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateAuctions).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
   setInterval(() => visitReminders().catch(e => console.error('reminders', e)), 15 * 60e3).unref();
   setInterval(() => tcTick().catch(e => console.error('tc tick', e)), 15 * 60e3).unref();
+  setInterval(() => auctionTick().catch(e => console.error('auction tick', e)), 1000).unref();
 }).catch(e => { console.error('migration failed', e); process.exit(1); });

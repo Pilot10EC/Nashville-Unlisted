@@ -62,7 +62,7 @@ input,select,textarea{font:15px system-ui,sans-serif;padding:8px 10px;border:1px
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick label{display:flex;align-items:center;gap:6px;font-weight:500;border:1px solid #cfd8d8;border-radius:999px;padding:6px 12px;background:#fff;cursor:pointer}.quick input{width:auto;min-height:0;margin:0}
 .two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}@media(max-width:860px){.two{grid-template-columns:1fr}}
 @media(max-width:640px){.hide-sm{display:none}}</style>
-</head><body>${user ? `<header><a href="/admin" style="font-weight:800;letter-spacing:.04em;opacity:1;margin-right:6px">BOAZ</a>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/tc', 'Transactions', 'tc')}${nav('/admin/moses', 'Ask Moses', 'moses')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
+</head><body>${user ? `<header><a href="/admin" style="font-weight:800;letter-spacing:.04em;opacity:1;margin-right:6px">BOAZ</a>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/auctions', 'Auctions', 'auctions')}${nav('/admin/tc', 'Transactions', 'tc')}${nav('/admin/moses', 'Ask Moses', 'moses')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
 }
 
 function fuBadge(s) {
@@ -418,7 +418,7 @@ export function adminRouter(d) {
     const s = x.sheet || {}, m = await matches(x);
     const smsN = m.filter(b => b.sms_consent && b.phone).length;
     res.send(page(req, 'Deal', `<p class="muted" style="margin:0"><a href="/admin/deals">← Deals</a></p><h1>${esc(s.headline || x.address)}</h1>
-    <div class="row" style="margin-bottom:12px">${x.published ? `<span class="pill on">Published</span> <a href="${API}/deal/${x.id}" target="_blank">View public page</a>` : '<span class="pill">Draft — not public yet</span>'}</div>
+    <div class="row" style="margin-bottom:12px">${x.published ? `<span class="pill on">Published</span> <a href="${API}/deal/${x.id}" target="_blank">View public page</a>` : '<span class="pill">Draft — not public yet</span>'} <a class="btn2 btn sm" href="/admin/auctions/new?deal=${x.id}">🔴 Run a live auction</a></div>
     <form class="card" method="post" action="/admin/deal/${x.id}">
       <label>Headline<input name="headline" value="${esc(s.headline)}"></label>
       <label style="margin-top:10px">Summary<textarea name="summary">${esc(s.summary)}</textarea></label>
