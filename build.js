@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// Builds the Four Neighbors Home Buyers site from src/.
+//
+//   node build.js            -> PRIVATE preview: site/preview-5f640143b6/, every page noindex
+//   LAUNCH=1 node build.js   -> LIVE site at the root: indexable pages, sitemap.xml, robots.txt
+//   LAUNCH=1 WAVE=2 node build.js  -> also opens wave-2 county pages to Google (see LAUNCH.md)
+const fs = require('fs');
+const path = require('path');
+const COUNTIES = require('./src/counties.js');
+const NOTES = COUNTIES.notes || {};
+
+const SITE = 'https://4neighborshomebuyers.com';
+const PREVIEW = '/preview-5f640143b6';
+const LAUNCH = process.env.LAUNCH === '1';
+const WAVE = Number(process.env.WAVE || 1);
+const BASE = LAUNCH ? '' : PREVIEW;
+const OUT = path.join(__dirname, 'site', LAUNCH ? '' : PREVIEW);
+const PHONE = '(615) 314-2897', TEL = '6153142897';
+const HUB = '/sell-my-house-fast/';
+const REGIONS = ['Middle Tennessee', 'East Tennessee', 'West Tennessee'];
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-county-tn';
+const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + (a.length > 2 ? ',' : '') + ' and ' + a[a.length - 1];
+const robots = open => (LAUNCH && open) ? 'index, follow' : (LAUNCH ? 'noindex, follow' : 'noindex, nofollow');
+const ld = obj => `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, '\\u003c')}</script>`;
+
+const all = REGIONS.flatMap(region => COUNTIES[region].map(([name, seat, towns, wave]) =>
+  ({ name, seat, towns, wave, region, slug: slug(name), url: HUB + slug(name) + '/' })));
+
+const BUSINESS = {
+  '@type': 'LocalBusiness', '@id': SITE + '/#business', name: 'Four Neighbors Home Buyers',
+  url: SITE + '/', telephone: '+1-615-314-2897', logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
+  description: 'Local cash home buyers. We buy houses as-is in every Tennessee county, with no fees or commissions and the offer math shown in writing.',
+  areaServed: { '@type': 'State', name: 'Tennessee' },
+  founder: ['Jacob Myatt', 'Ryan Craig', 'Jeff Davidson', 'Joseph Hooper'].map(n => ({ '@type': 'Person', name: n })),
+};
+
+function write(rel, html) {
+  const f = path.join(OUT, rel);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, html);
+}
+
+// ---------- shared chrome for county + hub pages ----------
+const CSS = `:root{color-scheme:light;--ink:#1c2629;--muted:#4d5b5e;--soft:#fbf3e6;--line:#ecdfca;--teal:#0f6b6b;--gold:#f2b705}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}body{margin:0;background:#fff;color:var(--ink);font:17px/1.6 "Public Sans",system-ui,sans-serif}
+h1,h2,h3{line-height:1.15;margin:0 0 .45em;font-weight:800}h1{font-size:clamp(32px,4.6vw,52px)}h2{font-size:clamp(26px,3.2vw,36px)}h3{font-size:20px}
+a{color:var(--teal)}img{max-width:100%;display:block}.wrap{max-width:1120px;margin:0 auto}.band{padding:clamp(40px,6vw,80px) max(5vw,16px)}
+.lede{color:var(--muted);max-width:42em;margin:0}
+header.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:3px solid var(--gold)}
+header.top .wrap{display:flex;align-items:center;gap:20px;min-height:68px;padding-inline:max(5vw,16px);max-width:none}
+.logo{margin-right:auto}.logo img{height:64px;width:auto}.tphone{font-weight:700;text-decoration:none;white-space:nowrap}.tphone small{display:block;font-size:12px;color:#6b5f52}
+.crumbs{font-size:14px;color:var(--muted);margin:0 0 14px}.crumbs a{color:var(--muted)}
+.hero{background:var(--soft)}.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,5vw,56px);align-items:center}
+.eyebrow{font-weight:800;color:#b5651d;margin:0 0 10px;font-size:18px}
+.ticks{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:8px;font-weight:600}.ticks li::before{content:"✓";color:var(--teal);font-weight:800;margin-right:10px}
+.qcard{background:#fff;border:1px solid var(--line);border-radius:16px;padding:clamp(18px,2.5vw,26px);box-shadow:0 18px 44px #0f2a2a1f}.qcard h2{font-size:22px}
+label{display:grid;gap:6px;font-weight:600;font-size:15px;margin-top:10px}input{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;width:100%}
+.cons{display:flex;gap:10px;font-weight:400;font-size:13px;color:var(--muted)}.cons input{width:20px;height:20px;min-height:0;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 24px;border-radius:10px;font:700 17px "Public Sans",sans-serif;text-decoration:none;border:2px solid transparent;cursor:pointer;background:var(--gold);color:var(--ink)}
+.btn.ghost{background:#fff;border-color:var(--line)}.fine{font-size:13px;color:var(--muted);margin:10px 0 0}.ok{display:none;margin-top:14px;background:var(--soft);border-left:5px solid var(--teal);border-radius:10px;padding:12px 14px}.ok.show{display:block}.bad{border-color:#c43d32!important}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:22px}.card{border:1px solid var(--line);border-radius:14px;padding:20px;background:#fff}.card p{margin:0;color:var(--muted)}
+.soft{background:var(--soft)}.towns{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:16px 0 0}.towns li{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:15px}
+.facts{margin:18px 0 0;padding-left:20px;display:grid;gap:10px}
+details{border-bottom:1px solid var(--line)}details:first-of-type{border-top:1px solid var(--line)}summary{cursor:pointer;font-weight:700;font-size:18px;padding:16px 0}details p{margin:0 0 16px;color:var(--muted)}
+.clist{columns:3 220px;column-gap:28px;margin:14px 0 0;padding:0;list-style:none}.clist li{break-inside:avoid;padding:3px 0}.clist small{color:var(--muted)}
+.region{margin-top:30px}
+footer{background:#0b4f4f;color:#cfe5e3;border-top:3px solid var(--gold);padding:40px max(5vw,16px) 90px;font-size:14px}footer a{color:#fff}footer p{margin:0 0 8px}
+@media(max-width:820px){.hero .wrap{grid-template-columns:1fr}}`;
+
+function shell({ title, desc, canonical, robotsVal, schema, body }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="${robotsVal}">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${canonical}">
+<link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Four Neighbors Home Buyers">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${canonical}">
+<meta property="og:image" content="${SITE}/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>${CSS}</style>
+${schema.map(ld).join('\n')}
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
+${body}
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a></p><p>We are real estate investors, not licensed real estate agents, and we do not list homes. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+${FORM_JS}
+</body>
+</html>
+`;
+}
+
+const FORM_JS = `<script>
+document.querySelectorAll('form.offer').forEach(f=>{const ok=f.querySelector('.ok'),btn=f.querySelector('button');
+f.addEventListener('submit',async e=>{e.preventDefault();const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
+const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;
+try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();}
+catch(_){ok.innerHTML='<b>Our form hit a snag.</b> <a href="sms:${TEL}?&body='+encodeURIComponent('Cash offer request\\nAddress: '+d.address+'\\nPhone: '+d.phone)+'">Text your details to Ryan</a> or call ${PHONE}.';}
+ok.classList.add('show');btn.disabled=false;});f.addEventListener('input',e=>e.target.classList.remove('bad'));});
+</script>`;
+
+const offerForm = (county) => `<form class="qcard offer" novalidate>
+<h2>Get your cash offer</h2>
+<label>Property address<input name="address" required autocomplete="street-address" placeholder="Street and city${county ? ` in ${esc(county)} County` : ''}"></label>
+<label>Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="(615) 000-0000"></label>
+<label class="cons"><input type="checkbox" name="sms_consent"> Text me about my offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+<button class="btn" type="submit" style="width:100%;margin-top:14px">Get my offer</button>
+<p class="fine">No obligation. We never sell or share your information.</p>
+<div class="ok" role="status"></div>
+</form>`;
+
+// ---------- county pages ----------
+function countyPage(c) {
+  const places = [c.seat, ...c.towns.filter(t => t !== c.seat)];
+  const where = list(places);
+  const others = all.filter(o => o.region === c.region && o.name !== c.name);
+  const faqs = [
+    [`Do you really buy houses in ${c.name} County?`, `Yes. We buy houses in ${where} and everywhere else in ${c.name} County, in any condition. Inherited houses, rentals with tenants, houses that need major repairs and houses full of belongings are all fine.`],
+    [`How fast can you close on a ${c.name} County house?`, `As fast as the title company can clear title, often one to three weeks. If you need more time to move, you pick a later date.`],
+    [`I inherited a house in ${c.name} County. Can I sell it before probate is finished?`, `Often, yes. We can sign a contract now and close when the court allows. ${c.name} County estates are handled by the court in ${c.seat}, so talk with a Tennessee probate attorney about who has the authority to sign.`],
+    [`What if the house has back property taxes or liens?`, `That's common and usually solvable. Delinquent ${c.name} County property taxes and most liens are paid out of the sale by the title company at closing, and you see every line before you sign.`],
+    [`Are there any fees or commissions?`, `No. You pay no commissions and no closing costs. The written number is what you walk away with, minus any mortgage or lien payoff.`],
+  ];
+  const crumbs = [['Home', SITE + '/'], ['Areas we buy in', SITE + HUB], [`${c.name} County`, SITE + c.url]];
+  const note = NOTES[c.name] ? `<p style="margin-top:16px">${esc(NOTES[c.name])}</p>` : '';
+  const body = `<main>
+<section class="band hero"><div class="wrap"><div>
+<p class="crumbs"><a href="${BASE}/">Home</a> › <a href="${BASE}${HUB}">Areas we buy in</a> › ${esc(c.name)} County</p>
+<p class="eyebrow">${esc(c.region)} · ${esc(c.name)} County</p>
+<h1>Sell your house fast in ${esc(c.name)} County, TN</h1>
+<p class="lede">We buy houses for cash in ${esc(where)}. Sell as-is, with no repairs, no showings and no commissions. Get a fair written offer with the math shown, and close on the date you choose.</p>
+<ul class="ticks"><li>Any condition, any situation</li><li>No fees, commissions or closing costs</li><li>Closing at a licensed Tennessee title company</li></ul>
+<p style="margin-top:18px">Rather talk? Call or text <a href="tel:${TEL}"><b>${PHONE}</b></a></p>
+</div>${offerForm(c.name)}</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Where we buy in ${esc(c.name)} County</h2>
+<p class="lede">Houses, condos, duplexes, mobile homes on land and vacant lots across the county. Don't see your town? We still buy there.</p>
+<ul class="towns">${places.map(p => `<li>${esc(p)}</li>`).join('')}</ul>${note}
+</div></section>
+
+<section class="band soft"><div class="wrap">
+<h2>Selling a house in ${esc(c.name)} County: what to know</h2>
+<p class="lede">A few local details that come up when you sell, whether you sell to us or not.</p>
+<ul class="facts">
+<li><b>The deed.</b> When a ${esc(c.name)} County house sells, the new deed is recorded with the county Register of Deeds in ${esc(c.seat)}. The title company takes care of this for you.</li>
+<li><b>Property taxes.</b> County property taxes are collected by the ${esc(c.name)} County Trustee. If any are past due, they're normally paid from the sale proceeds at closing.</li>
+<li><b>Inherited houses.</b> Estates are handled by the court in ${esc(c.seat)}. You can often sign a contract while probate is open and close once the court allows it.</li>
+<li><b>Code violations and liens.</b> Open code cases and most liens don't stop a sale. We buy as-is and work them out at closing.</li>
+</ul>
+<p class="fine">General information, not legal advice. For your situation, talk with a Tennessee attorney.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>How selling to us works</h2>
+<div class="cols">
+<div class="card"><h3>1. Tell us about the house</h3><p>Fill out the short form or call or text Ryan at ${PHONE}. It takes a couple of minutes.</p></div>
+<div class="card"><h3>2. We see the house</h3><p>A quick walkthrough with you. No open houses, no strangers and no sign in the yard.</p></div>
+<div class="card"><h3>3. Get your offer and pick a date</h3><p>A written offer with every number shown. If you accept, a local title company closes on your timeline.</p></div>
+</div>
+<p style="margin-top:22px"><a href="${BASE}/#situations">Going through something hard? See how we help with inheritance, foreclosure, divorce, tenants and more</a></p>
+</div></section>
+
+<section class="band soft"><div class="wrap" style="max-width:860px">
+<h2>${esc(c.name)} County questions</h2>
+${faqs.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n')}
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>More ${esc(c.region)} counties</h2>
+<ul class="clist">${others.map(o => `<li><a href="${BASE}${o.url}">${esc(o.name)} County</a></li>`).join('')}</ul>
+<p style="margin-top:16px"><a href="${BASE}${HUB}">See all 95 Tennessee counties</a></p>
+</div></section>
+</main>`;
+  const schema = [
+    { '@context': 'https://schema.org', ...BUSINESS, '@id': SITE + c.url + '#business', url: SITE + c.url,
+      areaServed: { '@type': 'AdministrativeArea', name: `${c.name} County, Tennessee` } },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs.map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: u })) },
+  ];
+  return shell({
+    title: `Sell My House Fast ${c.name} County, TN | Cash Home Buyers`,
+    desc: `Sell your ${c.name} County house as-is for cash, in ${list(places.slice(0, 3))} and across the county. No fees or commissions, offer math in writing, you pick the closing date.`,
+    canonical: SITE + c.url, robotsVal: robots(c.wave <= WAVE), schema, body,
+  });
+}
+
+// ---------- hub ----------
+function hubPage() {
+  const body = `<main>
+<section class="band hero"><div class="wrap"><div>
+<p class="crumbs"><a href="${BASE}/">Home</a> › Areas we buy in</p>
+<h1>We buy houses in every Tennessee county</h1>
+<p class="lede">From Memphis to Mountain City, we buy houses as-is for cash in all 95 counties. Pick your county to see the towns we buy in and what to know about selling there.</p>
+</div>${offerForm('')}</div></section>
+<section class="band"><div class="wrap">
+${REGIONS.map(r => { const cs = all.filter(c => c.region === r); return `<div class="region" id="${slug(r).replace('-county-tn', '')}"><h2>${r} <small style="font-size:18px;color:var(--muted);font-weight:600">${cs.length} counties</small></h2>
+<ul class="clist">${cs.map(c => `<li><a href="${BASE}${c.url}">${esc(c.name)} County</a> <small>${esc(c.seat)}</small></li>`).join('')}</ul></div>`; }).join('\n')}
+</div></section></main>`;
+  const schema = [
+    { '@context': 'https://schema.org', ...BUSINESS },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [['Home', SITE + '/'], ['Areas we buy in', SITE + HUB]].map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: u })) },
+  ];
+  return shell({ title: 'Areas We Buy Houses in Tennessee | All 95 Counties | Four Neighbors Home Buyers',
+    desc: 'We buy houses as-is for cash in every Tennessee county: Middle, East and West Tennessee. Find your county.',
+    canonical: SITE + HUB, robotsVal: robots(true), schema, body });
+}
+
+// ---------- home ----------
+function homePage() {
+  let h = fs.readFileSync(path.join(__dirname, 'src/home.html'), 'utf8');
+  const faqs = JSON.parse(fs.readFileSync(path.join(__dirname, 'src/faqs.json'), 'utf8'));
+  const schema = [
+    { '@context': 'https://schema.org', ...BUSINESS },
+    { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Four Neighbors Home Buyers', url: SITE + '/' },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
+  ].map(ld).join('\n');
+  const areas = `<section class="band areas" aria-label="Areas we buy in" id="areas">
+  <div class="wrap"><div><h3>Where we buy: every county in Tennessee</h3><p class="lede" style="font-size:15px;margin:4px 0 0">Pick your county, or <a href="${BASE}${HUB}">see all 95 counties</a>.</p></div>
+  <div class="counties">${REGIONS.map(r => `<div><b>${r}</b>${all.filter(c => c.region === r).map(c => `<a href="${BASE}${c.url}">${esc(c.name)}</a>`).join(', ')}</div>`).join('')}</div></div>
+</section>`;
+  h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE)
+    .replace('{{SCHEMA}}', schema).replace('{{AREAS}}', areas);
+  if (/\{\{/.test(h)) throw new Error('unfilled placeholder in home');
+  return h;
+}
+
+// ---------- go ----------
+if (!LAUNCH) fs.rmSync(OUT, { recursive: true, force: true });
+else fs.rmSync(path.join(__dirname, 'site', HUB), { recursive: true, force: true });
+write('index.html', homePage());
+write(HUB + 'index.html', hubPage());
+for (const c of all) write(c.url + 'index.html', countyPage(c));
+
+if (LAUNCH) {
+  const urls = ['/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
+  write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+  write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+  fs.rmSync(path.join(__dirname, 'site', PREVIEW), { recursive: true, force: true });
+}
+console.log(`${LAUNCH ? 'LIVE' : 'PRIVATE'} build -> ${path.relative(__dirname, OUT) || 'site'}: home, hub, ${all.length} counties (${all.filter(c => c.wave <= WAVE).length} indexable at launch, wave ${WAVE})`);
