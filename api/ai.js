@@ -4,7 +4,7 @@ import sharp from 'sharp';
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
 let client = null;
 export const aiReady = () => !!process.env.ANTHROPIC_API_KEY;
-function ai() {
+export function ai() {
   if (!client) client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   return client;
 }
@@ -134,4 +134,52 @@ Write plainly and factually, like an experienced investor would. No hype words l
   return out;
 }
 
-export { money };
+export { money, MODEL };
+
+// ---------- contract reader (transaction coordinator) ----------
+const contractTool = {
+  name: 'contract_terms',
+  description: 'Report the key terms of a real estate purchase contract (or assignment / novation agreement).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      document_type: { type: 'string', description: 'e.g. Purchase and sale agreement, Assignment of contract, Novation agreement, Other' },
+      suggested_kind: { type: 'string', enum: ['assignment', 'double_close', 'novation', 'unknown'] },
+      address: { type: 'string', description: 'Full property address as written' },
+      county: { type: 'string', description: 'County name only, e.g. "Davidson". Empty if not stated.' },
+      seller_names: { type: 'string' },
+      seller_phone: { type: 'string' }, seller_email: { type: 'string' },
+      buyer_name: { type: 'string', description: 'Buyer as named in the contract' },
+      purchase_price: { type: 'number' },
+      earnest_money: { type: 'number' },
+      earnest_money_due: { type: 'string', description: 'YYYY-MM-DD if a date can be determined, else empty' },
+      contract_date: { type: 'string', description: 'Binding agreement / effective date, YYYY-MM-DD, else empty' },
+      inspection_period_end: { type: 'string', description: 'YYYY-MM-DD if determinable (compute from days after binding date if stated), else empty' },
+      closing_date: { type: 'string', description: 'YYYY-MM-DD or empty' },
+      title_company: { type: 'string' },
+      assignable: { type: 'string', enum: ['yes', 'no', 'not stated'] },
+      assignment_clause: { type: 'string', description: 'Short quote of the assignment language, or empty' },
+      wholesale_disclosure_found: { type: 'string', enum: ['yes', 'no'], description: 'Does it contain a disclosure that the buyer intends to market or assign its equitable interest?' },
+      contingencies: { type: 'array', items: { type: 'string' } },
+      special_terms: { type: 'array', items: { type: 'string' }, description: 'Anything unusual: seller financing, leasebacks, personal property, deadlines' },
+      red_flags: { type: 'array', items: { type: 'string' }, description: 'Problems for a wholesaler: not assignable, missing signatures, missing dates, inconsistent price' },
+      signatures_complete: { type: 'string', enum: ['yes', 'no', 'unclear'] },
+    },
+    required: ['document_type', 'suggested_kind', 'address', 'assignable', 'wholesale_disclosure_found', 'red_flags', 'signatures_complete'],
+  },
+};
+
+export async function readContract({ data, mime }) {
+  const block = mime === 'application/pdf'
+    ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: data.toString('base64') } }
+    : { type: 'image', source: { type: 'base64', media_type: mime, data: data.toString('base64') } };
+  const res = await ai().messages.create({
+    model: MODEL, max_tokens: 2500,
+    system: `You read real estate contracts for a Tennessee wholesaler's transaction coordinator. Extract only what the document says. Use empty strings for anything not stated; never guess names, prices or dates. Dates as YYYY-MM-DD. If a deadline is "X days after binding agreement" and the binding date is known, compute it.`,
+    tools: [contractTool], tool_choice: { type: 'tool', name: 'contract_terms' },
+    messages: [{ role: 'user', content: [block, { type: 'text', text: 'Extract the contract terms.' }] }],
+  });
+  const out = res.content.find(c => c.type === 'tool_use')?.input;
+  if (!out) throw new Error('contract not read');
+  return out;
+}

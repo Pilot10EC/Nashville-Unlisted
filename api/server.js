@@ -1,7 +1,9 @@
 import express from 'express';
 import multer from 'multer';
 import { q, migrate } from './db.js';
-import { aiReady, estimateRepairs, prepImage, writeDealSheet, money } from './ai.js';
+import { aiReady, estimateRepairs, prepImage, writeDealSheet, readContract, money } from './ai.js';
+import { migrateTC, tcAdmin, tcPortal, tcTick } from './tc.js';
+import { migrateMoses, mosesAdmin } from './moses.js';
 import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
@@ -260,13 +262,17 @@ async function followUps() {
 }
 
 app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), email: emailReady() }));
-app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page }));
+const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
+app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
+  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin()] }));
+app.use('/tc', tcPortal(docUpload));
 app.get('/', (req, res) => res.redirect(SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(migrateSchedule).then(() => {
+migrate().then(migrateSchedule).then(migrateTC).then(migrateMoses).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
   setInterval(() => visitReminders().catch(e => console.error('reminders', e)), 15 * 60e3).unref();
+  setInterval(() => tcTick().catch(e => console.error('tc tick', e)), 15 * 60e3).unref();
 }).catch(e => { console.error('migration failed', e); process.exit(1); });

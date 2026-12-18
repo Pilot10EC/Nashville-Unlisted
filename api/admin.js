@@ -46,7 +46,7 @@ const tries = new Map();
 
 function shell(title, body, user, tab = '') {
   const nav = (href, label, key) => `<a href="${href}" class="${tab === key ? 'on' : ''}">${label}</a>`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="https://4neighborshomebuyers.com/img/favicon-64.png"><title>${esc(title)} · ${BRAND}</title>
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="https://4neighborshomebuyers.com/img/favicon-64.png"><title>${esc(title)} · Boaz</title>
 <style>:root{color-scheme:light}*{box-sizing:border-box;min-width:0}body{margin:0;font:15px/1.5 system-ui,-apple-system,sans-serif;color:#1c2629;background:#f3f6f6}
 header{background:#0f6b6b;color:#fff;padding:0 16px;display:flex;gap:4px 18px;align-items:center;flex-wrap:wrap;min-height:56px;position:sticky;top:0;z-index:5}header a{color:#fff;text-decoration:none;font-weight:600;padding:14px 0;opacity:.88}header a:hover,header a.on{opacity:1;box-shadow:inset 0 -3px 0 #f2b705;background:none;color:#fff}header .me{margin-left:auto;font-size:13px;opacity:.85}
 main{max-width:1200px;margin:0 auto;padding:20px 16px 70px}h1{font-size:24px;margin:.2em 0 .6em}h2{font-size:18px;margin:1.6em 0 .6em}
@@ -62,7 +62,7 @@ input,select,textarea{font:15px system-ui,sans-serif;padding:8px 10px;border:1px
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick label{display:flex;align-items:center;gap:6px;font-weight:500;border:1px solid #cfd8d8;border-radius:999px;padding:6px 12px;background:#fff;cursor:pointer}.quick input{width:auto;min-height:0;margin:0}
 .two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}@media(max-width:860px){.two{grid-template-columns:1fr}}
 @media(max-width:640px){.hide-sm{display:none}}</style>
-</head><body>${user ? `<header>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
+</head><body>${user ? `<header><a href="/admin" style="font-weight:800;letter-spacing:.04em;opacity:1;margin-right:6px">BOAZ</a>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/tc', 'Transactions', 'tc')}${nav('/admin/moses', 'Ask Moses', 'moses')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
 }
 
 function fuBadge(s) {
@@ -120,7 +120,7 @@ export function adminRouter(d) {
 
   // ---------- login ----------
   const userCount = async () => (await q('select count(*)::int n from users')).rows[0].n;
-  const loginPage = (msg = '', first = false, next = '') => shell('Log in', `<div class="card" style="max-width:420px;margin:8vh auto"><img src="https://4neighborshomebuyers.com/img/logo-teal-sm.png" alt="${BRAND}" style="width:100%;height:auto;display:block;margin-bottom:8px"><p class="muted">${first ? 'First-time setup: create your login. Enter the ADMIN_PASSWORD from Render as the setup code.' : 'Log in to see your leads and investors.'}</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
+  const loginPage = (msg = '', first = false, next = '') => shell('Log in', `<div class="card" style="max-width:420px;margin:8vh auto"><img src="https://4neighborshomebuyers.com/img/logo-teal-sm.png" alt="${BRAND}" style="width:100%;height:auto;display:block;margin-bottom:8px"><p style="text-align:center;font-weight:800;letter-spacing:.08em;color:#0f6b6b;margin:0">BOAZ</p><p class="muted">${first ? 'First-time setup: create your login. Enter the ADMIN_PASSWORD from Render as the setup code.' : 'Log in to see your leads and investors.'}</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
     <form method="post" action="/admin/login${next ? `?next=${encodeURIComponent(next)}` : ''}" style="display:grid;gap:12px">${first ? '<label>Your name<input name="name" required autocomplete="name"></label>' : ''}<label>Email<input name="email" type="email" required autocomplete="username"></label><label>${first ? 'Setup code' : 'Password'}<input name="password" type="password" required autocomplete="${first ? 'off' : 'current-password'}"></label>${first ? '<label>Choose your password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label>' : ''}<button>${first ? 'Create my login' : 'Log in'}</button></form></div>`);
 
   r.get('/login', async (req, res) => res.send(loginPage('', (await userCount()) === 0, String(req.query.next || ''))));
@@ -168,9 +168,11 @@ export function adminRouter(d) {
     const chip = (name, ok) => `<span class="pill ${ok ? 'on' : 'off'}">${name}: ${ok ? 'on' : 'not set up'}</span>`;
     const sec = (id, title, rows, empty) => `<div id="${id}"><h2>${title} (${rows.length})</h2>${rows.length ? leadTable(rows) : `<p class="muted">${empty}</p>`}</div>`;
     const { rows: visits } = await q(`select a.*, s.address, s.name, s.phone from appointments a left join sellers s on s.id = a.seller_id where a.status = 'booked' and a.ends_at > now() and a.starts_at < now() + interval '8 days' order by a.starts_at`);
+    const { rows: tcDue } = await q(`select t.title, t.due, t.deal_id, d.address from tc_tasks t join tc_deals d on d.id = t.deal_id where t.done_at is null and t.due <= $1 and d.stage <> all($2) order by t.due limit 50`, [ymd(new Date()), ['closed', 'canceled']]).catch(() => ({ rows: [] }));
     res.send(page(req, 'Today', `<h1>Today</h1>
     <div class="kpis"><a href="#new" class="${fresh.length ? 'red' : ''}"><b>${fresh.length}</b>New — not contacted yet</a><a href="#overdue" class="${overdue.length ? 'red' : ''}"><b>${overdue.length}</b>Overdue follow-ups</a><a href="#today" class="${today.length ? 'yel' : ''}"><b>${today.length}</b>Due today</a><a href="#none" class="${none.length ? 'red' : ''}"><b>${none.length}</b>Open, no follow-up set</a><a href="/admin/buyers"><b>${bc.n}</b>Investors · ${bc.wk} new this week</a></div>
     <div class="pipe">${STATUSES.map(s => `<a href="/admin/leads?status=${encodeURIComponent(s)}">${esc(s)}<b>${cnt[s] || 0}</b></a>`).join('')}</div>
+    ${tcDue.length ? `<h2>Transaction tasks due (${tcDue.length})</h2><div class="scroll"><table><tr><th>Due</th><th>Task</th><th>Property</th></tr>${tcDue.map(k => `<tr><td>${k.due < ymd(new Date()) ? '<span class="pill late">Overdue</span>' : '<span class="pill due">Today</span>'}</td><td>${esc(k.title)}</td><td><a href="/admin/tc/${k.deal_id}">${esc(k.address)}</a></td></tr>`).join('')}</table></div>` : ''}
     <h2>Home visits this week (${visits.length})</h2>${visits.length ? visitTable(visits, false) : '<p class="muted">No visits booked this week. <a href="/admin/visits">Set your available hours</a></p>'}
     ${sec('new', 'New leads — call these first', fresh, 'Every new lead has been contacted.')}
     ${sec('overdue', 'Overdue', overdue, 'Nothing overdue.')}
@@ -269,7 +271,7 @@ export function adminRouter(d) {
     res.send(page(req, 'Lead', `<p class="muted" style="margin:0"><a href="/admin/leads">← All leads</a></p><h1 style="margin-bottom:6px">${esc(s.address)}</h1>
     <div class="row" style="margin-bottom:14px"><span class="pill">${esc(s.status)}</span>${fuBadge(s)}<span class="muted">${esc(s.source)} · came in ${dt(s.created_at)}${s.assigned_to ? ` · ${esc(s.assigned_to)}` : ''}</span>${s.opted_out ? '<span class="pill off">Opted out of texts</span>' : ''}</div>
     ${lv.map(v => `<div class="card row" style="border-left:5px solid #f2b705;justify-content:space-between"><div><b>Home visit booked:</b> ${fmtWhen(v.starts_at)}</div><form method="post" action="/admin/visit/${v.id}/cancel" onsubmit="return confirm('Cancel this visit? Call the seller to let them know.')"><button class="btn2 sm">Cancel visit</button></form></div>`).join('')}
-    ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="sms:${digits}">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}</div>` : ''}
+    ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="sms:${digits}">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}<a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a></div>` : `<div class="row" style="margin-bottom:16px"><a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a></div>`}
     <div class="two"><div>
       <form class="card" method="post" action="/admin/lead/${id}/log" style="display:grid;gap:12px"><h2 style="margin:0">Log a follow-up</h2>
         <div class="grid"><label>What happened<select name="kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label><label>Status<select name="status">${STATUSES.map(x => `<option ${x === nextStatus ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
@@ -472,5 +474,6 @@ export function adminRouter(d) {
   r.get('/export/buyers.csv', async (req, res) => { const { rows } = await q('select created_at,name,company,email,phone,strategy,max_price,areas,notes,sms_consent,opted_out from buyers order by created_at'); res.type('text/csv').attachment('investors.csv').send(csv(rows)); });
   r.get('/export/sellers.csv', async (req, res) => { const { rows } = await q("select created_at,source,status,address,name,phone,email,motivation,timeline,asking_price,assigned_to,next_followup_at,last_contacted_at,notes,estimate->>'total_low' repair_low,estimate->>'total_high' repair_high,sms_consent,opted_out from sellers order by created_at"); res.type('text/csv').attachment('leads.csv').send(csv(rows)); });
 
+  for (const ext of d.extensions || []) ext(r, { page });
   return r;
 }

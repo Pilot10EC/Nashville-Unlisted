@@ -4,13 +4,18 @@
   "private": true,
   "type": "module",
   "main": "server.js",
-  "engines": { "node": ">=20" },
-  "scripts": { "start": "node server.js" },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.60.0",
     "express": "^4.21.2",
     "multer": "^2.0.2",
     "nodemailer": "^6.10.1",
+    "pdfkit": "^0.17.2",
     "pg": "^8.16.3",
     "sharp": "^0.34.3",
     "twilio": "^5.8.0"
