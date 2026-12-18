@@ -31,7 +31,8 @@ then run `node build.js` and commit.
 
 `src/counties.js` gives each county a wave. Only waves up to `WAVE` are indexable and in the sitemap.
 
-- Wave 1 (launch): 16 core Middle Tennessee counties.
+- All three waves opened at launch (Dec 17, 2026) at the owner's request; build with `LAUNCH=1 WAVE=3`.
+- Wave 1: 16 core Middle Tennessee counties.
 - Wave 2: the rest of Middle Tennessee plus Shelby, Knox, Hamilton and Madison.
 - Wave 3: the rest of East and West Tennessee.
 
