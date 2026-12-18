@@ -214,7 +214,7 @@ export function dealHtml(d, photos) {
   ${s.ideal_for?.length ? `<p><b>Good fit for:</b> ${s.ideal_for.map(esc).join(', ')}</p>` : ''}
   ${f.access ? `<p><b>Showings:</b> ${esc(f.access)}</p>` : ''}
   <div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers. Not on the list yet? <a href="${DEALS}/#join">Join here</a>.</div>
-  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${INVESTOR_BRAND} is a real estate investor, not a licensed broker. Unless stated otherwise, this deal is offered as an assignment of our equitable interest in a purchase contract; we do not hold title to the property.</p>`;
+  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${INVESTOR_BRAND} is the investor brand of ${BRAND}, a real estate investor, not a licensed broker. Unless stated otherwise, this deal is offered as an assignment of ${BRAND}'s equitable interest in a purchase contract; ${BRAND} holds contract rights, not title to the property.</p>`;
 }
 
 export function page(title, body) {
