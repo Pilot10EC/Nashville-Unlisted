@@ -17,7 +17,8 @@ const BASE = LAUNCH ? '' : PREVIEW;
 const OUT = path.join(__dirname, 'site', LAUNCH ? '' : PREVIEW);
 const PHONE = '(615) 314-2897', TEL = '6153142897';
 const HUB = '/sell-my-house-fast/';
-const REGIONS = ['Middle Tennessee', 'East Tennessee', 'West Tennessee'];
+const REGIONS = ['Middle Tennessee']; // seller site covers Middle Tennessee only (Dec 2026)
+const DROPPED = ['East Tennessee', 'West Tennessee']; // old county URLs redirect to the hub
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-county-tn';
@@ -31,8 +32,8 @@ const all = REGIONS.flatMap(region => COUNTIES[region].map(([name, seat, towns, 
 const BUSINESS = {
   '@type': 'LocalBusiness', '@id': SITE + '/#business', name: 'Four Neighbors Home Buyers',
   url: SITE + '/', telephone: '+1-615-314-2897', logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
-  description: 'Local cash home buyers. We buy houses as-is in every Tennessee county, with no fees or commissions and the offer math shown in writing.',
-  areaServed: { '@type': 'State', name: 'Tennessee' },
+  description: 'Local cash home buyers. We buy houses as-is in every Middle Tennessee county, with no fees or commissions and the offer math shown in writing.',
+  areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' },
   founder: ['Jacob Myatt', 'Ryan Craig'].map(n => ({ '@type': 'Person', name: n })),
 };
 
@@ -96,7 +97,7 @@ ${schema.map(ld).join('\n')}
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
 ${body}
-<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a></p><p>We are real estate investors, not licensed real estate agents, and we do not list homes. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
 ${FORM_JS}
 </body>
 </html>
@@ -183,7 +184,7 @@ ${faqs.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></d
 <section class="band"><div class="wrap">
 <h2>More ${esc(c.region)} counties</h2>
 <ul class="clist">${others.map(o => `<li><a href="${BASE}${o.url}">${esc(o.name)} County</a></li>`).join('')}</ul>
-<p style="margin-top:16px"><a href="${BASE}${HUB}">See all 95 Tennessee counties</a></p>
+<p style="margin-top:16px"><a href="${BASE}${HUB}">See all ${all.length} Middle Tennessee counties</a></p>
 </div></section>
 </main>`;
   const schema = [
@@ -204,8 +205,8 @@ function hubPage() {
   const body = `<main>
 <section class="band hero"><div class="wrap"><div>
 <p class="crumbs"><a href="${BASE}/">Home</a> › Areas we buy in</p>
-<h1>We buy houses in every Tennessee county</h1>
-<p class="lede">From Memphis to Mountain City, we buy houses as-is for cash in all 95 counties. Pick your county to see the towns we buy in and what to know about selling there.</p>
+<h1>We buy houses in every Middle Tennessee county</h1>
+<p class="lede">From Clarksville to Cookeville to Lawrenceburg, we buy houses as-is for cash in all ${all.length} Middle Tennessee counties. Pick your county to see the towns we buy in and what to know about selling there.</p>
 </div>${offerForm('')}</div></section>
 <section class="band"><div class="wrap">
 ${REGIONS.map(r => { const cs = all.filter(c => c.region === r); return `<div class="region" id="${slug(r).replace('-county-tn', '')}"><h2>${r} <small style="font-size:18px;color:var(--muted);font-weight:600">${cs.length} counties</small></h2>
@@ -215,8 +216,8 @@ ${REGIONS.map(r => { const cs = all.filter(c => c.region === r); return `<div cl
     { '@context': 'https://schema.org', ...BUSINESS },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [['Home', SITE + '/'], ['Areas we buy in', SITE + HUB]].map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: u })) },
   ];
-  return shell({ title: 'Areas We Buy Houses in Tennessee | All 95 Counties | Four Neighbors Home Buyers',
-    desc: 'We buy houses as-is for cash in every Tennessee county: Middle, East and West Tennessee. Find your county.',
+  return shell({ title: `Areas We Buy Houses in Middle Tennessee | All ${all.length} Counties | Four Neighbors Home Buyers`,
+    desc: 'We buy houses as-is for cash in every Middle Tennessee county. Find your county.',
     canonical: SITE + HUB, robotsVal: robots(true), schema, body });
 }
 
@@ -230,7 +231,7 @@ function homePage() {
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
   ].map(ld).join('\n');
   const areas = `<section class="band areas" aria-label="Areas we buy in" id="areas">
-  <div class="wrap"><div><h3>Where we buy: every county in Tennessee</h3><p class="lede" style="font-size:15px;margin:4px 0 0">Pick your county, or <a href="${BASE}${HUB}">see all 95 counties</a>.</p></div>
+  <div class="wrap"><div><h3>Where we buy: every county in Middle Tennessee</h3><p class="lede" style="font-size:15px;margin:4px 0 0">Pick your county, or <a href="${BASE}${HUB}">see all ${all.length} counties</a>.</p></div>
   <div class="counties">${REGIONS.map(r => `<div><b>${r}</b>${all.filter(c => c.region === r).map(c => `<a href="${BASE}${c.url}">${esc(c.name)}</a>`).join(', ')}</div>`).join('')}</div></div>
 </section>`;
   h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE)
@@ -245,6 +246,11 @@ else fs.rmSync(path.join(__dirname, 'site', HUB), { recursive: true, force: true
 write('index.html', homePage());
 write(HUB + 'index.html', hubPage());
 for (const c of all) write(c.url + 'index.html', countyPage(c));
+// Counties we no longer serve: keep the old URLs working by sending visitors (and Google) to the hub.
+for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
+  const to = SITE + HUB;
+  write(HUB + slug(name) + '/index.html', `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Areas we buy in | Four Neighbors Home Buyers</title><meta name="robots" content="noindex, follow"><link rel="canonical" href="${to}"><meta http-equiv="refresh" content="0; url=${BASE}${HUB}"><script>location.replace(${JSON.stringify(BASE + HUB)})</script></head><body><p>We now buy houses in Middle Tennessee only. <a href="${BASE}${HUB}">See the counties we serve</a>.</p></body></html>\n`);
+}
 
 if (LAUNCH) {
   const urls = ['/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];

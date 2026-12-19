@@ -34,7 +34,7 @@ then run `node build.js` and commit.
 - All three waves opened at launch (Dec 17, 2026) at the owner's request; build with `LAUNCH=1 WAVE=3`.
 - Wave 1: 16 core Middle Tennessee counties.
 - Wave 2: the rest of Middle Tennessee plus Shelby, Knox, Hamilton and Madison.
-- Wave 3: the rest of East and West Tennessee.
+- Wave 3: the rest of East and West Tennessee. (Dec 18, 2026: East and West dropped; the site covers Middle Tennessee only and old East/West county URLs redirect to the hub.)
 
 Before opening a wave, add a hand-written local note for its counties in `notes` at the bottom of
 `src/counties.js` (what you buy there, neighborhoods, typical repairs, a recent deal). Unique local
