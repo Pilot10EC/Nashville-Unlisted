@@ -121,7 +121,7 @@ export function adminRouter(d) {
   // ---------- login ----------
   const userCount = async () => (await q('select count(*)::int n from users')).rows[0].n;
   const loginPage = (msg = '', first = false, next = '') => shell('Log in', `<div class="card" style="max-width:420px;margin:8vh auto"><img src="https://4neighborshomebuyers.com/img/logo-teal-sm.png" alt="${BRAND}" style="width:100%;height:auto;display:block;margin-bottom:8px"><p style="text-align:center;font-weight:800;letter-spacing:.08em;color:#0f6b6b;margin:0">BOAZ</p><p class="muted">${first ? 'First-time setup: create your login. Enter the ADMIN_PASSWORD from Render as the setup code.' : 'Log in to see your leads and investors.'}</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
-    <form method="post" action="/admin/login${next ? `?next=${encodeURIComponent(next)}` : ''}" style="display:grid;gap:12px">${first ? '<label>Your name<input name="name" required autocomplete="name"></label>' : ''}<label>Email<input name="email" type="email" required autocomplete="username"></label><label>${first ? 'Setup code' : 'Password'}<input name="password" type="password" required autocomplete="${first ? 'off' : 'current-password'}"></label>${first ? '<label>Choose your password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label>' : ''}<button>${first ? 'Create my login' : 'Log in'}</button></form></div>`);
+    <form method="post" action="/admin/login${next ? `?next=${encodeURIComponent(next)}` : ''}" style="display:grid;gap:12px">${first ? '<label>Your name<input name="name" required autocomplete="name"></label>' : ''}<label>Email<input name="email" type="email" required autocomplete="username"></label><label>${first ? 'Setup code' : 'Password'}<input name="password" type="password" required autocomplete="${first ? 'off' : 'current-password'}"></label>${first ? '<label>Choose your password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label>' : ''}<button>${first ? 'Create my login' : 'Log in'}</button></form>${first ? '' : '<p style="text-align:center;margin:14px 0 0"><a href="/admin/reset">Forgot password?</a></p>'}</div>`);
 
   r.get('/login', async (req, res) => res.send(loginPage('', (await userCount()) === 0, String(req.query.next || ''))));
   r.post('/login', async (req, res) => {
@@ -142,6 +142,26 @@ export function adminRouter(d) {
     tries.delete(k); setCookie(res, makeCookie(u.id), 30 * 86400); res.redirect(dest);
   });
   r.get('/logout', (req, res) => { setCookie(res, '', 0); res.redirect('/admin/login'); });
+
+  // ---------- password reset with the setup code (ADMIN_PASSWORD on Render) ----------
+  const resetPage = (msg = '') => shell('Reset password', `<div class="card" style="max-width:420px;margin:8vh auto"><p style="text-align:center;font-weight:800;letter-spacing:.08em;color:#0f6b6b;margin:0 0 8px">BOAZ</p><h1 style="font-size:20px">Reset your password</h1>
+    <p class="muted">You need the setup code: in Render, open <b>nashville-unlisted-api</b> → <b>Environment</b> and copy the value of <b>ADMIN_PASSWORD</b>.</p>${msg ? `<p class="pill late">${esc(msg)}</p>` : ''}
+    <form method="post" action="/admin/reset" style="display:grid;gap:12px"><label>Email<input name="email" type="email" required autocomplete="username"></label><label>Setup code<input name="code" type="password" required autocomplete="off"></label><label>New password (8+ characters)<input name="newpass" type="password" minlength="8" required autocomplete="new-password"></label><button>Set new password and log in</button></form>
+    <p style="text-align:center;margin:14px 0 0"><a href="/admin/login">Back to log in</a></p></div>`);
+  r.get('/reset', (req, res) => res.send(resetPage()));
+  r.post('/reset', async (req, res) => {
+    const k = 'reset:' + req.ip, now = Date.now(), list = (tries.get(k) || []).filter(t => now - t < 15 * 60e3);
+    if (list.length >= 5) return res.status(429).send(resetPage('Too many attempts. Wait 15 minutes and try again.'));
+    list.push(now); tries.set(k, list);
+    const b = req.body || {}, email = String(b.email || '').trim().toLowerCase(), code = String(b.code || ''), np = String(b.newpass || '');
+    const setup = process.env.ADMIN_PASSWORD || '';
+    const okCode = setup && code.length === setup.length && crypto.timingSafeEqual(Buffer.from(code), Buffer.from(setup));
+    if (!okCode) return res.status(401).send(resetPage('That setup code is not right.'));
+    if (np.length < 8) return res.status(400).send(resetPage('Choose a password with at least 8 characters.'));
+    const { rows: [u] } = await q('update users set pass_hash = $2 where lower(email) = $1 returning id', [email, hashPw(np)]);
+    if (!u) return res.status(404).send(resetPage('No Boaz login uses that email.'));
+    tries.delete(k); setCookie(res, makeCookie(u.id), 30 * 86400); res.redirect('/admin');
+  });
 
   r.use(async (req, res, next) => {
     const uid = readCookie(req);
