@@ -33,7 +33,7 @@ const BUSINESS = {
   url: SITE + '/', telephone: '+1-615-314-2897', logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
   description: 'Local cash home buyers. We buy houses as-is in every Tennessee county, with no fees or commissions and the offer math shown in writing.',
   areaServed: { '@type': 'State', name: 'Tennessee' },
-  founder: ['Jacob Myatt', 'Ryan Craig', 'Jeff Davidson', 'Joseph Hooper'].map(n => ({ '@type': 'Person', name: n })),
+  founder: ['Jacob Myatt', 'Ryan Craig'].map(n => ({ '@type': 'Person', name: n })),
 };
 
 function write(rel, html) {
