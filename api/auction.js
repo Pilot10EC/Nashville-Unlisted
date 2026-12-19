@@ -205,6 +205,15 @@ async function createLiveInput(a) {
   await q('update auctions set cf_uid = $2, cf_whip = $3, cf_whep = $4 where id = $1', [a.id, j.result.uid, j.result.webRTC.url, j.result.webRTCPlayback?.url || null]);
   return j.result;
 }
+async function deleteLiveInput(uid) {
+  if (!uid || !cfReady()) return;
+  const base = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/stream`, h = { Authorization: `Bearer ${env.CF_STREAM_TOKEN}` };
+  try {
+    const r = await fetch(`${base}/live_inputs/${uid}/videos`, { headers: h }); const j = await r.json().catch(() => ({}));
+    for (const v of j.result || []) await fetch(`${base}/${v.uid}`, { method: 'DELETE', headers: h }).catch(() => {});
+    await fetch(`${base}/live_inputs/${uid}`, { method: 'DELETE', headers: h });
+  } catch (e) { console.error('delete live input', e.message); }
+}
 // Short-lived TURN credentials (Cloudflare Realtime TURN) keep phones on cellular connected; STUN only if not set up.
 async function iceServers() {
   const fallback = [{ urls: 'stun:stun.cloudflare.com:3478' }];
@@ -437,6 +446,7 @@ export function auctionAdmin() {
             ${a.status === 'live' ? actBtn('extend', '+5 minutes', '', 'btn2') : ''}
             ${a.status === 'live' ? actBtn('end', 'End now', 'End the auction now and award it to the high bidder?', 'btn2') : ''}
             ${!['ended', 'canceled'].includes(a.status) ? actBtn('cancel', 'Cancel auction', 'Cancel this auction? No one will win.', 'btn2') : ''}
+            ${a.status !== 'live' ? actBtn('delete', 'Delete auction', 'Delete this auction for good? Its bidders, bids, page and video recording are removed. This cannot be undone.', 'btn2') : ''}
           </div>
           ${a.published && !['ended', 'canceled'].includes(a.status) ? `<form method="post" action="/admin/auction/${id}/announce" style="margin-top:12px" onsubmit="return confirm('Email every investor on the list (and text those who opted in) about this auction?')"><button class="btn2">Announce to the investor list</button></form>` : ''}
         </div>
@@ -490,6 +500,16 @@ export function auctionAdmin() {
       const id = +req.params.id || 0;
       await q(`update auctions set status = 'canceled', result = 'canceled', on_air = false, ended_at = now() where id = $1 and status <> 'ended'`, [id]);
       broadcast(id).catch(() => {}); res.redirect(`/admin/auction/${id}`);
+    });
+    r.post('/auction/:id/delete', async (req, res) => {
+      const id = +req.params.id || 0;
+      const { rows: [a] } = await q('select * from auctions where id = $1', [id]);
+      if (!a) return res.redirect('/admin/auctions');
+      if (a.status === 'live') return res.status(409).send(page(req, 'Auction', `<p class="pill late">End or cancel the auction before deleting it.</p><p><a href="/admin/auction/${id}">Back</a></p>`, 'auctions'));
+      await q('delete from auctions where id = $1', [id]);
+      const set = listeners.get(id); if (set) { for (const r2 of set) { try { r2.end(); } catch { /* closed */ } } listeners.delete(id); }
+      await deleteLiveInput(a.cf_uid);
+      res.redirect('/admin/auctions');
     });
     r.post('/auction/:id/bid/:bid/void', async (req, res) => {
       const id = +req.params.id || 0;
