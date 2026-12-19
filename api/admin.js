@@ -390,9 +390,11 @@ export function adminRouter(d) {
 
   // ---------- Deals ----------
   r.get('/deals', async (req, res) => {
-    const { rows } = await q('select * from deals order by created_at desc');
-    res.send(page(req, 'Deals', `<h1>Deals <a class="btn sm" href="/admin/deals/new">+ New deal</a></h1><div class="scroll"><table><tr><th>Created</th><th>Deal</th><th>Price</th><th>Status</th><th>Sent</th></tr>
-    ${rows.map(x => `<tr><td>${day(x.created_at)}</td><td><a href="/admin/deal/${x.id}">${esc(x.sheet?.headline || x.address)}</a><br><span class="muted">${esc(x.address)}</span></td><td>${$(x.facts.price)}</td><td>${x.published ? '<span class="pill on">published</span>' : '<span class="pill">draft</span>'}</td><td>${x.sent_at ? `${dt(x.sent_at)} to ${x.sent_count}` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No deals yet.</td></tr>'}</table></div>`, 'deals'));
+    const { rows } = await q(`select d.*, a.id auction_id, a.status auction_status from deals d
+      left join lateral (select id, status from auctions where deal_id = d.id and status not in ('ended','canceled') order by id desc limit 1) a on true
+      order by d.created_at desc`).catch(() => q('select * from deals order by created_at desc'));
+    res.send(page(req, 'Deals', `<h1>Deals <a class="btn sm" href="/admin/deals/new">+ New deal</a></h1><div class="scroll"><table><tr><th>Created</th><th>Deal</th><th>Price</th><th>Status</th><th>Sent</th><th>Auction</th></tr>
+    ${rows.map(x => `<tr><td>${day(x.created_at)}</td><td><a href="/admin/deal/${x.id}">${esc(x.sheet?.headline || x.address)}</a><br><span class="muted">${esc(x.address)}</span></td><td>${$(x.facts.price)}</td><td>${x.published ? '<span class="pill on">published</span>' : '<span class="pill">draft</span>'}</td><td>${x.sent_at ? `${dt(x.sent_at)} to ${x.sent_count}` : ''}</td><td>${x.auction_id ? `<a href="/admin/auction/${x.auction_id}"><span class="pill ${x.auction_status === 'live' ? 'late' : 'due'}">${esc(x.auction_status)}</span></a>` : `<a class="btn btn2 sm" href="/admin/auctions/new?deal=${x.id}">Move to auction</a>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No deals yet.</td></tr>'}</table></div>`, 'deals'));
   });
   const factFields = [['address', 'Street address (kept private)'], ['city', 'City or area (shown)'], ['beds', 'Beds'], ['baths', 'Baths'], ['sqft', 'Sq ft'], ['year', 'Year built'], ['price', 'Asking price'], ['arv', 'ARV'], ['repairs', 'Repair estimate'], ['rent', 'Rent estimate'], ['access', 'Showing / access info']];
   r.get('/deals/new', (req, res) => {
@@ -438,7 +440,7 @@ export function adminRouter(d) {
     const s = x.sheet || {}, m = await matches(x);
     const smsN = m.filter(b => b.sms_consent && b.phone).length;
     res.send(page(req, 'Deal', `<p class="muted" style="margin:0"><a href="/admin/deals">← Deals</a></p><h1>${esc(s.headline || x.address)}</h1>
-    <div class="row" style="margin-bottom:12px">${x.published ? `<span class="pill on">Published</span> <a href="${API}/deal/${x.id}" target="_blank">View public page</a>` : '<span class="pill">Draft — not public yet</span>'} <a class="btn2 btn sm" href="/admin/auctions/new?deal=${x.id}">🔴 Run a live auction</a></div>
+    <div class="row" style="margin-bottom:12px">${x.published ? `<span class="pill on">Published</span> <a href="${API}/deal/${x.id}" target="_blank">View public page</a>` : '<span class="pill">Draft — not public yet</span>'}</div>
     <form class="card" method="post" action="/admin/deal/${x.id}">
       <label>Headline<input name="headline" value="${esc(s.headline)}"></label>
       <label style="margin-top:10px">Summary<textarea name="summary">${esc(s.summary)}</textarea></label>
@@ -449,6 +451,13 @@ export function adminRouter(d) {
       <label style="margin-top:10px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="published" style="width:auto;min-height:0" ${x.published ? 'checked' : ''}> Published (shows on the investor site and its own deal page)</label>
       <div class="row" style="margin-top:12px"><button>Save</button>${d.aiReady() ? `<button formaction="/admin/deal/${x.id}/regenerate" class="btn2">Rewrite with AI</button>` : ''}</div>
     </form>
+    ${await (async () => {
+      const { rows: au } = await q(`select id, status, starts_at, published from auctions where deal_id = $1 order by id desc`, [x.id]).catch(() => ({ rows: [] }));
+      const open = au.find(a => !['ended', 'canceled'].includes(a.status));
+      return `<div class="card" style="border-left:5px solid #c62828"><h2 style="margin-top:0">🔴 Live auction</h2>${open
+        ? `<p>This deal has an auction: <b>${esc(open.status)}</b>${open.published ? '' : ' (not published yet)'}, opens ${dt(open.starts_at)}.</p><a class="btn" href="/admin/auction/${open.id}">Open the auction</a>`
+        : `<p class="muted">Sell this deal in a live online auction: investors watch video from the house and bid in real time on nashvilleunlisted.com.</p><a class="btn" href="/admin/auctions/new?deal=${x.id}">Move this deal to auction</a>`}</div>`;
+    })()}
     <div class="card"><h2 style="margin-top:0">Send to matching investors</h2><p>${m.length} investor${m.length === 1 ? '' : 's'} match by area and price (${smsN} by text${d.smsReady() ? '' : ' — texting not set up'}, ${m.length} by email${d.emailReady() ? '' : ' — email not set up'}).${x.sent_at ? ` Last sent ${dt(x.sent_at)} to ${x.sent_count}.` : ''}</p>
       <p class="muted">${m.slice(0, 30).map(b => esc(b.name || b.email)).join(', ')}${m.length > 30 ? '…' : ''}</p>
       ${x.published ? `<form method="post" action="/admin/deal/${x.id}/send" onsubmit="return confirm('Send this deal to ${m.length} investors now?')"><button>Send deal to ${m.length} investors</button></form>` : '<p><b>Publish the deal first, then send it.</b></p>'}</div>
