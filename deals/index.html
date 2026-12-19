@@ -56,7 +56,7 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#top"><img src="/img/logo-light-sm.png" alt="Nashville Unlisted" width="480" height="206"><small>Deals</small></a>
-    <nav class="links" aria-label="Sections"><a href="#auctions" id="aucLink" hidden>Live auctions</a><a href="#deals">Available deals</a><a href="#buy">How to buy</a><a href="#faq">FAQ</a></nav>
+    <nav class="links" aria-label="Sections"><a href="#auction-how" id="aucLink">Live auctions</a><a href="#deals">Available deals</a><a href="#buy">How to buy</a><a href="#faq">FAQ</a></nav>
     <a class="btn go" href="#join" style="min-height:42px;font-size:15px">Join the buyers list</a>
   </div>
 </header>
@@ -126,6 +126,7 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
   </div>
 </section>
 
+
 <style>
 .deals{background:var(--panel)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-top:24px}
@@ -169,6 +170,35 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
     </ol>
     <h3 style="margin-top:36px">What you'll need</h3>
     <div class="need"><div><b>Proof of funds</b><p>A bank statement or a hard-money lender letter.</p></div><div><b>Earnest money</b><p>Due at signing. The amount is on each deal sheet.</p></div><div><b>Your own due diligence</b><p>Our numbers are a starting point. Verify ARV, repairs and rents yourself.</p></div></div>
+  </div>
+</section>
+
+<style>
+.ahow{background:var(--panel)}
+.ahow .steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ahow .steps li{background:var(--bg)}
+.ahow .need{margin-top:26px}
+@media(max-width:980px){.ahow .steps{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){.ahow .steps{grid-template-columns:1fr}}
+</style>
+<section class="band ahow" id="auction-how">
+  <div class="wrap">
+    <h2>How our live auctions work</h2>
+    <p class="lede">Some deals are sold by live online auction instead of first come, first served. You watch live video from inside the house and bid from your phone or computer. Everyone sees the same price and the same clock, so the deal goes to the buyer who values it most.</p>
+    <ol class="steps">
+      <li><h3>Get the alert</h3><p>Auctions go to the buyers list first by email and text, with the date and time, photos, numbers and repair scope.</p></li>
+      <li><h3>Do your homework</h3><p>Walk the house at the preview times on the auction page and read the auction terms. Run your numbers before auction day.</p></li>
+      <li><h3>Register to bid</h3><p>On the auction page, enter your name, email and mobile and accept the terms. It takes about a minute, and you get a paddle number.</p></li>
+      <li><h3>Watch it live</h3><p>On auction day we walk through the house on live video, so you see it right before bidding.</p></li>
+      <li><h3>Bid in real time</h3><p>The opening bid and bid increment are posted. Every bid and the clock update live for all bidders. A late bid adds time to the clock, so there's no last-second sniping.</p></li>
+      <li><h3>Win and close</h3><p>The winner signs the assignment within 24 hours and puts non-refundable earnest money down with our title company. Closing happens by the date in the terms.</p></li>
+    </ol>
+    <div class="need">
+      <div><b>Bids are binding</b><p>Every bid is a firm offer you can't take back. Deals are sold as-is with no inspection, appraisal or financing contingency unless the terms say otherwise.</p></div>
+      <div><b>What you're buying</b><p>Most auctions sell an assignment of our purchase contract, not a deed. Title passes from the owner to you at closing.</p></div>
+      <div><b>Reserve, premium and auctioneer</b><p>Each auction page says whether there's a reserve and any buyer's premium. Every auction is run by a licensed Tennessee auctioneer, named on the auction page.</p></div>
+    </div>
+    <p style="margin-top:26px"><a class="btn go" href="#join">Join the list to get auction alerts</a></p>
   </div>
 </section>
 
@@ -269,6 +299,9 @@ const faqs=[
   ["Is there an inspection period?","It depends on the deal and is listed on each deal sheet. Many deals are sold as-is with a short or no inspection period, so walk it before you sign."],
   ["How much is earnest money, and is it refundable?","It's listed on each deal sheet. It's generally non-refundable unless the seller can't deliver clear title."],
   ["Can I use hard money or a loan?","Yes, if you can close on the deal's timeline. Send a lender letter with your proof of funds."],
+  ["How do the live auctions work?","Some deals are sold by live online auction. You register on the auction page, watch live video from the house and bid in real time. The highest bid when the clock runs out wins, as long as any reserve is met. See \"How our live auctions work\" above."],
+  ["Can I back out after I win an auction?","No. Every bid is binding. The winner must sign the assignment and deliver earnest money within 24 hours. If they don't, we can offer the deal to the next highest bidder."],
+  ["Do I need to be there in person to bid?","No. Bidding is online only. You can watch the live video and bid from your phone or computer anywhere."],
   ["Do you charge to be on the list?","No. Joining is free and you can unsubscribe anytime."]
 ];
 $('faqList').innerHTML=faqs.map(f=>`<details><summary>${f[0]}</summary><p>${f[1]}</p></details>`).join('');
