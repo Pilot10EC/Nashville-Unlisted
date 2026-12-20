@@ -240,10 +240,21 @@ function homePage() {
   return h;
 }
 
+// ---------- Spanish page (/es/) ----------
+function spanishPage() {
+  const schema = ld({ '@context': 'https://schema.org', ...BUSINESS, '@id': SITE + '/es/#business', url: SITE + '/es/', inLanguage: 'es',
+    description: 'Compradores locales de casas en efectivo. Compramos casas tal como están en todo el Middle Tennessee, sin comisiones ni cargos, con los números de la oferta por escrito.' });
+  let h = fs.readFileSync(path.join(__dirname, 'src/es.html'), 'utf8');
+  h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE).replace('</head>', schema + '\n</head>');
+  if (/\{\{/.test(h)) throw new Error('unfilled placeholder in es');
+  return h;
+}
+
 // ---------- go ----------
 if (!LAUNCH) fs.rmSync(OUT, { recursive: true, force: true });
 else fs.rmSync(path.join(__dirname, 'site', HUB), { recursive: true, force: true });
 write('index.html', homePage());
+write('es/index.html', spanishPage());
 write(HUB + 'index.html', hubPage());
 for (const c of all) write(c.url + 'index.html', countyPage(c));
 // Counties we no longer serve: keep the old URLs working by sending visitors (and Google) to the hub.
@@ -253,7 +264,7 @@ for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
 }
 
 if (LAUNCH) {
-  const urls = ['/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
+  const urls = ['/', '/es/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   fs.rmSync(path.join(__dirname, 'site', PREVIEW), { recursive: true, force: true });

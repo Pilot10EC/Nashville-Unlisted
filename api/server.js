@@ -47,13 +47,14 @@ const yes = v => v === true || v === 'true' || v === 'on' || v === '1';
 
 // ---- seller text-back ----
 function firstText(s) {
+  if (s.lang === 'es') return `${s.name ? `Hola ${s.name.split(' ')[0]}, ` : 'Hola, '}habla ${CONTACT_NAME} de ${BRAND}. Recibimos su información sobre ${s.address}. Le contactaremos pronto, o responda aquí con una buena hora para hablar. Responda STOP para no recibir más mensajes.`;
   const hi = s.name ? `Hi ${s.name.split(' ')[0]}, ` : 'Hi, ';
   return `${hi}this is ${CONTACT_NAME} with ${BRAND}. Got your info for ${s.address}. I'll reach out shortly to set up a quick walkthrough, or reply here with a good time to talk. Reply STOP to opt out.`;
 }
 const FOLLOWUPS = [
-  { afterH: 24, text: s => `Hi, ${CONTACT_NAME} with ${BRAND} again about ${s.address}. Still thinking about selling? Happy to answer any questions, no pressure. Reply STOP to opt out.` },
-  { afterH: 72, text: s => `Quick check-in about ${s.address}. If now isn't the right time, just say so and I'll stop texting. Reply STOP to opt out.` },
-  { afterH: 168, text: s => `Last note from me about ${s.address}. If you ever want a no-obligation cash offer, reply here or call ${CONTACT_NAME} at ${CONTACT_PHONE}. Reply STOP to opt out.` },
+  { afterH: 24, text: s => s.lang === 'es' ? `Hola, ${CONTACT_NAME} de ${BRAND} otra vez sobre ${s.address}. ¿Todavía piensa vender? Con gusto respondo sus preguntas, sin presión. Responda STOP para no recibir más mensajes.` : `Hi, ${CONTACT_NAME} with ${BRAND} again about ${s.address}. Still thinking about selling? Happy to answer any questions, no pressure. Reply STOP to opt out.` },
+  { afterH: 72, text: s => s.lang === 'es' ? `Un saludo sobre ${s.address}. Si no es buen momento, dígamelo y dejo de escribirle. Responda STOP para no recibir más mensajes.` : `Quick check-in about ${s.address}. If now isn't the right time, just say so and I'll stop texting. Reply STOP to opt out.` },
+  { afterH: 168, text: s => s.lang === 'es' ? `Último mensaje sobre ${s.address}. Si algún día quiere una oferta en efectivo sin compromiso, responda aquí o llame al ${CONTACT_PHONE}. Responda STOP para no recibir más mensajes.` : `Last note from me about ${s.address}. If you ever want a no-obligation cash offer, reply here or call ${CONTACT_NAME} at ${CONTACT_PHONE}. Reply STOP to opt out.` },
 ];
 
 // Quick read on whether a home-visit request is worth the drive.
@@ -71,7 +72,7 @@ async function afterSellerSaved(s, extraLines = []) {
     `Address: ${s.address}`, `Phone: ${s.phone || '-'}`, s.name && `Name: ${s.name}`, s.email && `Email: ${s.email}`,
     `Source: ${s.source}`, s.notes && `Notes: ${s.notes}`, ...extraLines, link && `\nOpen in admin: ${link}`,
   ]).catch(e => console.error(e));
-  await alertSms([s.source === 'home visit request' ? 'Home visit request: call to qualify, then schedule in Boaz' : `New seller lead (${s.source})`, s.address, s.name && `Name: ${s.name}`, `Phone: ${s.phone || '-'}`,
+  await alertSms([s.lang === 'es' && 'SPANISH SPEAKER', s.source === 'home visit request' ? 'Home visit request: call to qualify, then schedule in Boaz' : `New seller lead (${s.source})`, s.address, s.name && `Name: ${s.name}`, `Phone: ${s.phone || '-'}`,
     s.source === 'home visit request' && String(s.notes || '').split('\n').slice(0, 7).join('\n'), link].filter(Boolean).join('\n')).catch(e => console.error(e));
   if (s.sms_consent && s.phone) {
     const r = await sendSms(s.phone, firstText(s), s.id);
@@ -83,7 +84,7 @@ app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10,
   try {
     const b = req.body || {};
     const address = clean(b.address, 200), phone = clean(b.phone, 40);
-    if (!address || !normalizePhone(phone)) return res.status(400).json({ error: 'Please enter the property address and a valid phone number.' });
+    if (!address || !normalizePhone(phone)) return res.status(400).json({ error: b.lang === 'es' ? 'Escriba la dirección de la propiedad y un número de teléfono válido.' : 'Please enter the property address and a valid phone number.' });
     let source = 'website form', notes = clean(b.notes, 2000);
     if (b.qualify && typeof b.qualify === 'object') {
       const v = k => clean(b.qualify[k], 200);
@@ -92,10 +93,12 @@ app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10,
       notes = [`HOME VISIT REQUEST · Fit: ${fit}`, `Owner: ${v('owner') || '-'}`, `Timeline: ${v('timeline') || '-'}`, `Why selling: ${v('reason') || '-'}`, `Condition: ${v('condition') || '-'}`,
         v('occupancy') && `Occupancy: ${v('occupancy')}`, v('price') && `Hoping to get: ${v('price')}`, `Best time to call: ${v('call_time') || '-'}`, clean(b.notes, 1000) && `Note: ${clean(b.notes, 1000)}`].filter(Boolean).join('\n');
     }
-    if (source === 'home visit request' && !clean(b.name, 100)) return res.status(400).json({ error: 'Please enter your name.' });
+    const lang = b.lang === 'es' ? 'es' : null;
+    if (lang) notes = ['SPANISH SPEAKER (came in on the Spanish page)', notes].filter(Boolean).join('\n');
+    if (source === 'home visit request' && !clean(b.name, 100)) return res.status(400).json({ error: lang ? 'Por favor escriba su nombre.' : 'Please enter your name.' });
     const { rows: [s] } = await q(
-      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at) values ($7,$1,$2,$3,$4,$5,$6, now()) returning *`,
-      [address, phone, clean(b.name, 100), clean(b.email, 200), notes, yes(b.sms_consent), source]);
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at, lang) values ($7,$1,$2,$3,$4,$5,$6, now(), $8) returning *`,
+      [address, phone, clean(b.name, 100), clean(b.email, 200), notes, yes(b.sms_consent), source, lang]);
     res.json({ ok: true, id: s.id, texted: s.sms_consent && smsReady() });
     afterSellerSaved(s).catch(e => console.error(e));
   } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }

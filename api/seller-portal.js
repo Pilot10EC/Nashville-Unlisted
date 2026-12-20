@@ -18,6 +18,7 @@ export const portalUrl = tok => `${API}/my-sale/${tok}`;
 export async function migrateSellerPortal() {
   await q(`alter table sellers add column if not exists portal_token text;
     alter table sellers add column if not exists offer jsonb;
+    alter table sellers add column if not exists lang text;
     create unique index if not exists sellers_portal_token on sellers (portal_token);`);
 }
 
