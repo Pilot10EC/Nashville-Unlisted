@@ -7,6 +7,12 @@
 // Setup: the Microsoft app registration Boaz already uses to send email (MS_TENANT_ID, MS_CLIENT_ID,
 // MS_CLIENT_SECRET) needs the Microsoft Graph application permission Mail.Read, with admin consent.
 // Optional env: INBOUND_MAILBOXES (comma-separated, default info@4neighborshomebuyers.com).
+//
+// Second way in, no Microsoft admin needed: Resend receiving. info@ forwards a copy of every email to an
+// address on a Resend receiving domain; Resend posts an email.received webhook to /api/email/inbound,
+// and Boaz fetches the full email from Resend and saves it the same way. Needs RESEND_API_KEY and
+// RESEND_WEBHOOK_SECRET (the webhook's signing secret, whsec_...).
+import crypto from 'node:crypto';
 import { q } from './db.js';
 import { graphAuth, graphConfigured } from './notify.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -99,7 +105,7 @@ async function pull(mailbox, folder) {
 let running = false;
 let warned = false;
 export async function emailTick() {
-  if (!graphConfigured()) { if (!warned) console.log('[email] not checking mail: MS_TENANT_ID, MS_CLIENT_ID or MS_CLIENT_SECRET is empty'); warned = true; return; }
+  if (!graphConfigured()) { if (!warned && !resendInboundReady()) console.log('[email] not checking mail: no Microsoft settings and no RESEND_WEBHOOK_SECRET'); warned = true; await relinkAll().catch(() => {}); return; }
   if (running) return;
   running = true;
   if (!status.lastRun) console.log(`[email] checking ${mailboxes().join(', ')} every 2 minutes`);
@@ -135,13 +141,65 @@ export async function emailCard({ sellerId = null, buyerId = null }) {
 const list = rows => `<ul class="tl">${rows.map(m => `<li><span class="k">${m.direction === 'in' ? `From ${esc(m.from_name || m.from_email)}` : `Sent to ${esc(m.to_emails)}`}</span> <span class="w">${dt(m.sent_at)}${m.direction === 'out' ? ` · from ${esc(m.mailbox)}` : ''}</span>
   <div><b>${esc(m.subject || '(no subject)')}</b></div>${m.body ? `<details${rows.length < 6 ? ' open' : ''}><summary class="muted" style="cursor:pointer;font-size:13px">Message</summary><div style="white-space:pre-line">${esc(m.body)}</div></details>` : ''}${m.attachments ? `<div class="muted" style="font-size:13px">Attachments (open in Outlook): ${esc(m.attachments)}</div>` : ''}</li>`).join('')}</ul>`;
 
+
+// ---------- Resend receiving ----------
+// Resend signs webhooks the Svix way: HMAC-SHA256 over "id.timestamp.body" with the base64 secret after "whsec_".
+function resendSignatureOk(req, raw) {
+  const secret = String(env.RESEND_WEBHOOK_SECRET || '');
+  const id = req.get('svix-id'), ts = req.get('svix-timestamp'), sigs = String(req.get('svix-signature') || '');
+  if (!secret || !id || !ts || !sigs) return false;
+  if (Math.abs(Date.now() / 1000 - Number(ts)) > 600) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  const want = crypto.createHmac('sha256', key).update(`${id}.${ts}.${raw}`).digest();
+  return sigs.split(' ').some(p => { const b = Buffer.from(p.split(',')[1] || '', 'base64'); return b.length === want.length && crypto.timingSafeEqual(b, want); });
+}
+const bare = v => { const m = String(v || '').match(/<([^>]+)>/); return (m ? m[1] : String(v || '')).trim().toLowerCase(); };
+const nameOf = v => { const m = String(v || '').match(/^\s*"?([^"<]*?)"?\s*</); return m && m[1] ? m[1].trim() : null; };
+const htmlText = h => String(h || '').replace(/<(br|\/p|\/div|\/li|\/tr)[^>]*>/gi, '\n').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+
+export async function resendInbound(req, res) {
+  const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+  if (!resendSignatureOk(req, raw)) return res.sendStatus(401);
+  let ev; try { ev = JSON.parse(raw); } catch { return res.sendStatus(400); }
+  res.sendStatus(200);
+  if (ev.type !== 'email.received' || !ev.data?.email_id) return;
+  try {
+    const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(ev.data.email_id)}`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${env.RESEND_API_KEY}` } });
+    const m = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(`Resend fetch failed: ${m.message || r.status}`);
+    let from = bare(m.from || ev.data.from), fromName = nameOf(m.from);
+    let body = m.text || htmlText(m.html);
+    // Forwarded with "Fw:" (not redirected): the real sender is in the forwarded header block.
+    if (OURS.test(from)) {
+      const fm = String(body).match(/^\s*From:\s*(.+)$/im);
+      if (fm && !OURS.test(bare(fm[1]))) { from = bare(fm[1]); fromName = nameOf(fm[1]) || fromName; body = String(body).slice(String(body).indexOf(fm[0]) + fm[0].length).replace(/^(\s*(Sent|Date|To|Cc|Subject):.*\n)+/im, ''); }
+    }
+    const to = [].concat(m.to || ev.data.to || [], m.cc || ev.data.cc || []).map(bare).filter(Boolean);
+    const who = await match([from]);
+    const subject = String(m.subject || ev.data.subject || '').replace(/^\s*(fw|fwd):\s*/i, '');
+    const { rowCount } = await q(`insert into emails (sent_at, mailbox, graph_id, direction, from_email, from_name, to_emails, subject, body, attachments, seller_id, buyer_id)
+      values ($1,'resend',$2,'in',$3,$4,$5,$6,$7,$8,$9,$10) on conflict (mailbox, graph_id) do nothing`,
+      [m.created_at || ev.data.created_at || new Date().toISOString(), ev.data.email_id, from, fromName, to.join(', '), subject, trimBody(body),
+        (m.attachments || ev.data.attachments || []).map(a => a.filename).filter(Boolean).join(', ') || null, who.sellerId || null, who.buyerId || null]);
+    if (rowCount && who.sellerId) {
+      await q(`update sellers set replied_at = coalesce(replied_at, now()), status = case when status = 'new' then 'replied' else status end where id = $1`, [who.sellerId]);
+      await q('update sellers set next_followup_at = now() where id = $1 and status <> all($2)', [who.sellerId, ['closed', 'dead']]);
+    }
+    status.resendLast = new Date(); status.resendError = null;
+    console.log(`[email] received from ${from} via Resend${who.sellerId ? ` (lead #${who.sellerId})` : who.buyerId ? ` (investor #${who.buyerId})` : ' (unmatched)'}`);
+  } catch (e) { status.resendError = e.message; console.error('[email] Resend inbound', e.message); }
+}
+export const resendInboundReady = () => !!(env.RESEND_API_KEY && env.RESEND_WEBHOOK_SECRET);
+
 export function emailAdmin() {
   return (r, { page }) => {
     r.get('/email', async (req, res) => {
       const all = req.query.all === '1';
       const { rows } = await q(`select e.*, s.address, b.name buyer_name, b.email buyer_email from emails e left join sellers s on s.id = e.seller_id left join buyers b on b.id = e.buyer_id
         ${all ? '' : `where e.seller_id is null and e.buyer_id is null and not e.dismissed and e.direction = 'in'`} order by e.sent_at desc limit 200`);
-      const setup = !graphConfigured() ? `<p class="card" style="border-left:5px solid #c62828">Email isn't connected: the Microsoft 365 settings (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET) are missing.</p>`
+      const setup = !graphConfigured() ? (resendInboundReady()
+          ? `<p class="muted">Email comes in through Resend: info@ forwards a copy of each email to Boaz${status.resendLast ? `, last one ${dt(status.resendLast)}` : ''}. Emails from a seller's or investor's address go on their record automatically.</p>${status.resendError ? `<p class="card" style="border-left:5px solid #c62828">${esc(status.resendError)}</p>` : ''}`
+          : `<p class="card" style="border-left:5px solid #c62828">Email isn't connected yet.</p>`)
         : status.error ? `<p class="card" style="border-left:5px solid #c62828"><b>Email isn't coming in.</b> ${esc(status.error)}</p>`
         : `<p class="muted">Checking ${mailboxes().map(esc).join(', ')} every 2 minutes${status.lastRun ? `, last checked ${dt(status.lastRun)}` : ''}. Emails from a seller's or investor's address go on their record automatically.</p>`;
       res.send(page(req, 'Email', `<h1>Email inbox</h1>${setup}

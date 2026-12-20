@@ -9,7 +9,7 @@ import { migrateMembers, membersRouter } from './members.js';
 import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealth } from './auction.js';
 import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
-import { migrateEmail, emailTick, emailAdmin } from './email-in.js';
+import { migrateEmail, emailTick, emailAdmin, resendInbound } from './email-in.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
 const app = express();
@@ -259,6 +259,9 @@ export function page(title, body) {
 }
 
 // ---- inbound SMS from Twilio ----
+// ---- inbound email via Resend receiving (see email-in.js) ----
+app.post('/api/email/inbound', express.raw({ type: '*/*', limit: '2mb' }), resendInbound);
+
 app.post('/api/sms/inbound', express.urlencoded({ extended: false }), async (req, res) => {
   if (!twilioSignatureValid(req)) return res.sendStatus(403);
   const from = normalizePhone(req.body.From), body = clean(req.body.Body, 1600);
