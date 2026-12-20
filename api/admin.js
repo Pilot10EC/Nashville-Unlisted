@@ -500,6 +500,14 @@ export function adminRouter(d) {
     const n = await deleteLeads(ids, req.user.name);
     res.redirect(`/admin/leads?deleted=${n}`);
   });
+  // Voicemail audio from Twilio (recordings need our Twilio login, so Boaz fetches and plays them).
+  r.get('/voicemail/:sid', async (req, res) => {
+    const sid = String(req.params.sid || ''), ac = process.env.TWILIO_ACCOUNT_SID, tok = process.env.TWILIO_AUTH_TOKEN;
+    if (!/^RE[0-9a-f]{32}$/i.test(sid) || !ac || !tok) return res.sendStatus(404);
+    const r2 = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${ac}/Recordings/${sid}.mp3`, { headers: { Authorization: 'Basic ' + Buffer.from(`${ac}:${tok}`).toString('base64') } }).catch(() => null);
+    if (!r2?.ok) return res.status(404).send('Recording not found.');
+    res.set('Content-Type', 'audio/mpeg').set('Cache-Control', 'private, max-age=3600').send(Buffer.from(await r2.arrayBuffer()));
+  });
   r.get('/photo/:id', async (req, res) => {
     const { rows: [p] } = await q('select mime, data from seller_photos where id = $1', [+req.params.id || 0]);
     p ? res.set('Content-Type', p.mime).send(p.data) : res.sendStatus(404);

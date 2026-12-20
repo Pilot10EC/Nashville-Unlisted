@@ -281,6 +281,55 @@ app.post('/api/sms/inbound', express.urlencoded({ extended: false }), async (req
   } catch (e) { console.error('inbound', e); }
 });
 
+// ---- inbound calls to the business number (Twilio voice) ----
+// Rings the team (CALL_FORWARD_TO, comma-separated; defaults to the first ALERT_SMS number) with the
+// caller's number showing. No answer: the caller leaves a voicemail, which is logged on the matching
+// lead in Boaz and emailed to the team.
+const xml = s => String(s).replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
+const forwardTo = () => String(process.env.CALL_FORWARD_TO || String(process.env.ALERT_SMS || '').split(',')[0] || '').split(',').map(normalizePhone).filter(Boolean);
+async function sellerByPhone(from) {
+  const d = String(from || '').replace(/\D/g, '').slice(-10);
+  if (d.length < 10) return null;
+  return (await q(`select * from sellers where regexp_replace(phone, '\\D', '', 'g') like '%' || $1 order by created_at desc limit 1`, [d])).rows[0] || null;
+}
+app.post('/api/voice/inbound', express.urlencoded({ extended: false }), async (req, res) => {
+  if (!twilioSignatureValid(req)) return res.sendStatus(403);
+  const from = normalizePhone(req.body.From) || req.body.From || '';
+  const nums = forwardTo(), base = (API || `https://${req.get('host')}`).replace(/\/$/, '');
+  const s = await sellerByPhone(from).catch(() => null);
+  if (s) logActivity({ sellerId: s.id, kind: 'Call', body: `Incoming call from ${from}` }).catch(() => {});
+  const vm = `<Say voice="Polly.Joanna">Sorry we missed you. Please leave your name, the property address and a good time to call back, and we'll get right back to you.</Say><Record maxLength="180" playBeep="true" action="${base}/api/voice/voicemail" recordingStatusCallback="${base}/api/voice/recording" recordingStatusCallbackMethod="POST"/>`;
+  res.type('text/xml').send(nums.length
+    ? `<Response><Dial timeout="22" callerId="${xml(from)}" action="${base}/api/voice/after-dial">${nums.map(n => `<Number>${xml(n)}</Number>`).join('')}</Dial></Response>`
+    : `<Response>${vm}</Response>`);
+});
+app.post('/api/voice/after-dial', express.urlencoded({ extended: false }), (req, res) => {
+  if (!twilioSignatureValid(req)) return res.sendStatus(403);
+  const base = (API || `https://${req.get('host')}`).replace(/\/$/, '');
+  if (req.body.DialCallStatus === 'completed') return res.type('text/xml').send('<Response><Hangup/></Response>');
+  res.type('text/xml').send(`<Response><Say voice="Polly.Joanna">Sorry we missed you. Please leave your name, the property address and a good time to call back, and we'll get right back to you.</Say><Record maxLength="180" playBeep="true" action="${base}/api/voice/voicemail" recordingStatusCallback="${base}/api/voice/recording" recordingStatusCallbackMethod="POST"/></Response>`);
+});
+app.post('/api/voice/voicemail', express.urlencoded({ extended: false }), (req, res) => {
+  if (!twilioSignatureValid(req)) return res.sendStatus(403);
+  res.type('text/xml').send('<Response><Say voice="Polly.Joanna">Thank you. Goodbye.</Say><Hangup/></Response>');
+});
+app.post('/api/voice/recording', express.urlencoded({ extended: false }), async (req, res) => {
+  if (!twilioSignatureValid(req)) return res.sendStatus(403);
+  res.sendStatus(204);
+  try {
+    if (req.body.RecordingStatus !== 'completed' || !req.body.RecordingUrl) return;
+    const from = normalizePhone(req.body.From) || req.body.From || 'unknown number', secs = +req.body.RecordingDuration || 0;
+    const sid = String(req.body.RecordingSid || '').replace(/[^A-Za-z0-9]/g, ''), url = `${(API || `https://${req.get('host')}`).replace(/\/$/, '')}/admin/voicemail/${sid}`;
+    const s = await sellerByPhone(from);
+    if (s) {
+      await logActivity({ sellerId: s.id, kind: 'Voicemail', body: `${secs}-second voicemail from ${from}. Listen: ${url}` });
+      await q('update sellers set next_followup_at = now() where id = $1 and status <> all($2)', [s.id, ['closed', 'dead']]);
+    }
+    await alertEmail(`Voicemail from ${s ? s.address : from}`, [`From: ${from}`, s ? `Seller: ${s.name || ''} · ${s.address}` : 'Not matched to a seller lead', `Length: ${secs} seconds`, `Listen: ${url}`, s && API && `Lead: ${API}/admin/lead/${s.id}`]);
+    await alertSms([`Voicemail (${secs}s) from ${from}`, s && s.address, `Listen: ${url}`].filter(Boolean).join('\n')).catch(() => {});
+  } catch (e) { console.error('voicemail', e); }
+});
+
 // ---- follow-up loop ----
 async function followUps() {
   if (!smsReady() || !okToTextNow()) return;

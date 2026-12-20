@@ -134,8 +134,10 @@ export async function alertSms(body, list = env.ALERT_SMS) {
 
 export function twilioSignatureValid(req) {
   if (!env.TWILIO_AUTH_TOKEN) return false;
-  const url = (env.PUBLIC_API_URL || `https://${req.get('host')}`) + req.originalUrl;
-  return twilio.validateRequest(env.TWILIO_AUTH_TOKEN, req.get('X-Twilio-Signature') || '', url, req.body || {});
+  // Twilio signs the exact URL it called. Accept the public API address or the host it actually hit
+  // (e.g. boaz.4neighborshomebuyers.com), so a webhook on either address works.
+  const sig = req.get('X-Twilio-Signature') || '', bases = [env.PUBLIC_API_URL, `https://${req.get('host')}`].filter(Boolean);
+  return bases.some(b => twilio.validateRequest(env.TWILIO_AUTH_TOKEN, sig, b.replace(/\/$/, '') + req.originalUrl, req.body || {}));
 }
 
 // Quiet hours: only text between 9am and 8pm Central, Monday to Saturday.
