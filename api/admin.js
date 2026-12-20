@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
-import { API, BRAND, INVESTOR_BRAND, alertSms } from './notify.js';
+import { API, BRAND, INVESTOR_BRAND, alertSms, sendEmail } from './notify.js';
 import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen } from './schedule.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -502,12 +502,18 @@ export function adminRouter(d) {
   });
   r.post('/deal/:id/review', async (req, res) => {
     const id = +req.params.id || 0, b = req.body, note = String(b.note || '').trim().slice(0, 500);
-    const { rows: [x] } = await q('select id, member_id from deals where id = $1', [id]);
+    const { rows: [x] } = await q(`select d.id, d.member_id, d.address, d.city, d.sheet, m.name, m.email from deals d join members m on m.id = d.member_id where d.id = $1`, [id]);
     if (!x?.member_id) return res.redirect(`/admin/deal/${id}`);
-    if (b.decision === 'approve') await q(`update deals set status = 'approved', published = true, review_note = nullif($2, '') where id = $1`, [id, note]);
+    const first = String(x.name || '').split(' ')[0] || 'there', what = `${x.address}${x.city ? `, ${x.city}` : ''}`;
+    const tell = (subject, text) => sendEmail({ to: x.email, subject, text: `Hi ${first},\n\n${text}\n\nSee all your deals: ${API}/post\n\n${INVESTOR_BRAND}` }).catch(() => {});
+    if (b.decision === 'approve') {
+      await q(`update deals set status = 'approved', published = true, review_note = nullif($2, '') where id = $1`, [id, note]);
+      tell(`Your deal is live: ${what}`, `Good news: your deal at ${what} is approved and live for our buyers.\n\nPublic page: ${API}/deal/${id}${note ? `\n\nNote from our team: ${note}` : ''}\n\nInterested buyers will contact you directly.`);
+    }
     else if (b.decision === 'reject') {
       if (!note) return res.redirect(`/admin/deal/${id}`);
       await q(`update deals set status = 'rejected', published = false, review_note = $2 where id = $1`, [id, note]);
+      tell(`About your deal at ${what}`, `We weren't able to approve your deal at ${what}.\n\nNote from our team: ${note}\n\nYou're welcome to post it again with the changes.`);
     } else if (b.decision === 'block') {
       await q('update members set blocked = true where id = $1', [x.member_id]);
       await q(`update deals set status = 'rejected', published = false, review_note = coalesce(nullif($2, ''), review_note) where member_id = $1 and status in ('pending','approved')`, [x.member_id, note]);

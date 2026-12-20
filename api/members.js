@@ -4,7 +4,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
 import { esc } from './admin.js';
-import { alertSms, alertEmail, normalizePhone, API, DEALS, INVESTOR_BRAND } from './notify.js';
+import { alertSms, alertEmail, sendEmail, normalizePhone, API, DEALS, INVESTOR_BRAND } from './notify.js';
 
 export async function migrateMembers() {
   await q(`
@@ -24,6 +24,12 @@ export async function migrateMembers() {
     alter table deals add column if not exists state text;
     alter table deals add column if not exists zip text;
     alter table deals add column if not exists review_note text;
+    create table if not exists member_resets (
+      token_hash text primary key,
+      member_id int not null references members(id) on delete cascade,
+      expires_at timestamptz not null,
+      used_at timestamptz
+    );
   `);
 }
 
@@ -91,14 +97,14 @@ export function membersRouter({ page, upload, prepImage, writeDealSheet, aiReady
         <label>Email<input name="email" type="email" required autocomplete="email" value="${tab === 'login' ? esc(vals.email) : ''}"></label>
         <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
         <button class="btnp btns">Log in</button></form>
-        <p class="fine">Forgot your password? Text or call us at the number on <a href="${DEALS}">${DEALS.replace(/^https?:\/\//, '')}</a> and we'll reset it.</p></div>
+        <p class="fine"><a href="/post/forgot">Forgot your password?</a></p></div>
     </div>`);
 
   r.get('/', async (req, res) => {
     const m = await me(req);
     if (!m) return res.send(landing());
     const { rows } = await q(`select id, created_at, address, city, facts, sheet, status, published, review_note from deals where member_id = $1 order by created_at desc`, [m.id]);
-    const flash = { posted: 'Thanks! Your deal is in. We review every post, usually within a business day, and you can see its status below.', welcome: `Welcome, ${m.name.split(' ')[0]}. Your account is ready. Post your first deal.`, withdrawn: 'Deal withdrawn. It is no longer shown to buyers.' }[req.query.m] || '';
+    const flash = { posted: 'Thanks! Your deal is in. We review every post, usually within a business day, and you can see its status below.', welcome: `Welcome, ${m.name.split(' ')[0]}. Your account is ready. Post your first deal.`, withdrawn: 'Deal withdrawn. It is no longer shown to buyers.', pw: 'Your new password is saved, and you are signed in.' }[req.query.m] || '';
     res.send(view('My deals', `<div class="top"><p class="crumb" style="margin:0"><a href="${DEALS}">${INVESTOR_BRAND} Deals</a> · My deals</p><form method="post" action="/post/logout" style="margin:0"><button class="btnp btns" style="min-height:38px;padding:6px 14px;font-size:14px">Log out</button></form></div>
       <div class="top"><h1>My deals</h1><a class="btnp" href="/post/new">+ Post a deal</a></div>
       ${flash ? `<p class="msg">${esc(flash)}</p>` : ''}
@@ -123,6 +129,7 @@ export function membersRouter({ page, upload, prepImage, writeDealSheet, aiReady
       const { rows: [m] } = await q('insert into members (name, company, email, phone, pass_hash) values ($1,$2,$3,$4,$5) returning id', [name, clean(b.company, 100), email, phone, hashPw(pw)]);
       setCookie(res, makeCookie(m.id), 60 * 86400);
       alertSms([`New deal-poster sign-up (${INVESTOR_BRAND})`, name, clean(b.company, 100), `Email: ${email}`, `Phone: ${phone}`].filter(Boolean).join('\n'), process.env.BUYER_ALERT_SMS).catch(() => {});
+      sendEmail({ to: email, subject: `Welcome to ${INVESTOR_BRAND}`, text: `Hi ${name.split(' ')[0]},\n\nYour free ${INVESTOR_BRAND} account is ready. Post a Tennessee deal any time:\n\n${API}/post\n\nWe review every post, usually within a business day, and email you when it goes live. Buyers who are interested contact you directly at ${phone}.\n\n${INVESTOR_BRAND}\n${DEALS}` }).catch(() => {});
       res.redirect('/post?m=welcome');
     } catch (e) {
       if (e.code === '23505') return res.status(409).send(landing('That email already has an account. Log in on the right.', b, 'login'));
@@ -141,6 +148,43 @@ export function membersRouter({ page, upload, prepImage, writeDealSheet, aiReady
   });
 
   r.post('/logout', (req, res) => { setCookie(res, '', 0); res.redirect('/post'); });
+
+  // ---- password reset by email ----
+  const simple = (title, inner) => view(title, `<p class="crumb"><a href="/post">Post a deal</a> · ${esc(title)}</p><h1>${esc(title)}</h1><div class="box" style="max-width:520px">${inner}</div>`);
+  const forgotForm = (msg = '') => simple('Reset your password', `${msg}<form class="f" method="post" action="/post/forgot"><label>Email on your account<input name="email" type="email" required autocomplete="email"></label><button class="btnp">Email me a reset link</button></form>`);
+  r.get('/forgot', (req, res) => res.send(forgotForm()));
+  r.post('/forgot', async (req, res) => {
+    if (tooMany(req, 'fg', 5)) return res.status(429).send(forgotForm('<p class="err">Too many tries. Please wait a bit and try again.</p>'));
+    const email = clean(req.body?.email, 200).toLowerCase();
+    const done = '<p class="msg">If that email has an account, a reset link is on its way. It works for 1 hour. Check your spam folder if you don\'t see it.</p>';
+    const { rows: [m] } = await q('select id, name, email, blocked from members where lower(email) = $1', [email]);
+    if (!m || m.blocked) return res.send(forgotForm(done));
+    const token = crypto.randomBytes(32).toString('base64url');
+    await q(`insert into member_resets (token_hash, member_id, expires_at) values ($1,$2, now() + interval '1 hour')`, [crypto.createHash('sha256').update(token).digest('hex'), m.id]);
+    const link = `${API}/post/reset?t=${token}`;
+    const r2 = await sendEmail({ to: m.email, subject: `Reset your ${INVESTOR_BRAND} password`,
+      text: `Hi ${m.name.split(' ')[0]},\n\nSomeone asked to reset the password for your ${INVESTOR_BRAND} account. To choose a new password, open this link within 1 hour:\n\n${link}\n\nIf you didn't ask for this, you can ignore this email. Your password won't change.\n\n${INVESTOR_BRAND}\n${DEALS}` });
+    if (!r2.ok) console.error('reset email not sent', r2.error || r2.skipped);
+    res.send(forgotForm(done));
+  });
+  const findReset = async t => {
+    if (!t) return null;
+    const { rows: [x] } = await q(`select * from member_resets where token_hash = $1 and used_at is null and expires_at > now()`, [crypto.createHash('sha256').update(String(t)).digest('hex')]);
+    return x || null;
+  };
+  const resetForm = (t, msg = '') => simple('Choose a new password', `${msg}<form class="f" method="post" action="/post/reset"><input type="hidden" name="t" value="${esc(t)}"><label>New password (8 or more characters)<input name="password" type="password" required minlength="8" autocomplete="new-password"></label><button class="btnp">Save new password</button></form>`);
+  const expired = () => simple('Link expired', '<p style="margin-top:0">That reset link has expired or was already used.</p><a class="btnp" href="/post/forgot">Send a new link</a>');
+  r.get('/reset', async (req, res) => (await findReset(req.query.t)) ? res.send(resetForm(req.query.t)) : res.status(400).send(expired()));
+  r.post('/reset', async (req, res) => {
+    const t = String(req.body?.t || ''), pw = String(req.body?.password || '');
+    const x = await findReset(t);
+    if (!x) return res.status(400).send(expired());
+    if (pw.length < 8) return res.status(400).send(resetForm(t, '<p class="err">Choose a password with at least 8 characters.</p>'));
+    await q('update members set pass_hash = $1 where id = $2', [hashPw(pw), x.member_id]);
+    await q('update member_resets set used_at = now() where member_id = $1 and used_at is null', [x.member_id]);
+    setCookie(res, makeCookie(x.member_id), 60 * 86400);
+    res.redirect('/post?m=pw');
+  });
 
   // everything below needs a signed-in member
   r.use(async (req, res, next) => {
