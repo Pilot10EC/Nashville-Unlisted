@@ -63,8 +63,8 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
 <header class="top">
   <div class="wrap">
     <a class="logo" href="#top"><img src="/img/logo-light-sm.png" alt="Nashville Unlisted" width="480" height="206"></a>
-    <nav class="links" aria-label="Sections"><a href="#auction-how" id="aucLink">Live auctions</a><a href="#deals">Available deals</a><a href="#buy">How to buy</a><a href="#faq">FAQ</a><a href="https://nashville-unlisted-api.onrender.com/post">Post a deal</a></nav>
-    <a class="btn go" href="#join" style="min-height:42px;font-size:15px">Join the buyers list</a>
+    <nav class="links" aria-label="Sections"><a href="#auction-how" id="aucLink">Live auctions</a><a href="#deals">Available deals</a><a href="#buy">How to buy</a><a href="#faq">FAQ</a></nav>
+    <a class="btn" href="https://nashville-unlisted-api.onrender.com/post" style="min-height:42px;font-size:15px;background:var(--hot);color:#1c2629">Post a deal free</a><a class="btn go" href="#join" style="min-height:42px;font-size:15px">Join the buyers list</a>
   </div>
 </header>
 
@@ -89,6 +89,17 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
 @media(max-width:880px){.hero .wrap{grid-template-columns:1fr}}
 @media(max-width:480px){.nums{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr}}
 </style>
+<style>
+.postbar{background:var(--hot);color:#1c2629}
+.postbar .wrap{padding-inline:max(5vw,16px);max-width:none;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:space-between;padding-top:16px;padding-bottom:16px}
+.postbar b{font-size:clamp(19px,2.4vw,24px);font-weight:800;line-height:1.2}
+.postbar span{display:block;font-size:15px;font-weight:600;color:#3a3200}
+.postbar a{background:#1c2629;color:#fff;border-radius:10px;padding:12px 20px;font-weight:800;text-decoration:none;white-space:nowrap;min-height:48px;display:inline-flex;align-items:center}
+.postbar a:hover{background:#000}
+.top .btn+.btn{margin-left:10px}
+@media(max-width:560px){.top .btn[href*="/post"]{display:none}}
+</style>
+<div class="postbar" id="post"><div class="wrap"><div><b>Have a Tennessee deal? Post it to our buyers free.</b><span>Wholesalers, agents and owners: free sign-up, buyers contact you directly, no cut. Tennessee only.</span></div><a href="https://nashville-unlisted-api.onrender.com/post">Post your deal free &rarr;</a></div></div>
 <section class="band hero" id="top">
   <div class="wrap">
     <div>
@@ -96,7 +107,7 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
       <h1>Off-market Middle Tennessee deals, before anyone else sees them.</h1>
       <p class="sub">We find houses that never hit the MLS and send them to our buyers list first, with photos, comps and a repair scope priced by a working remodeling contractor.</p>
       <div class="stats"><div><b>Off-market only</b>Direct from owners</div><div><b>Real repair numbers</b>From a working crew</div><div><b>Matched to you</b>By area, price and strategy</div></div>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:28px"><a class="btn go" href="#join">Join the buyers list</a><a class="btn ghost" href="#deals">See available deals</a></div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:28px"><a class="btn go" href="#join">Join the buyers list</a><a class="btn ghost" href="#deals">See available deals</a><a class="btn" href="https://nashville-unlisted-api.onrender.com/post" style="background:var(--hot);color:#1c2629">Post your deal free</a></div>
     </div>
     <div>
       <div class="sheet" aria-label="Example deal alert">
@@ -165,13 +176,6 @@ header.top .wrap{display:flex;align-items:center;gap:22px;min-height:66px;paddin
 @media(max-width:980px){.steps{grid-template-columns:1fr 1fr}}
 @media(max-width:620px){.steps,.need{grid-template-columns:1fr}}
 </style>
-<section class="band" id="post" style="padding-top:0">
-  <div class="wrap" style="background:#f3f6f6;border-radius:16px;padding:22px 20px;display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between">
-    <div style="max-width:40em"><h2 style="margin:0 0 6px">Have a Tennessee deal? Post it free.</h2>
-      <p style="margin:0;color:var(--muted)">Wholesalers, agents and owners can sign up free and post off-market Tennessee properties to our buyers list. Buyers contact you directly, and we don't take a cut. Every post is reviewed before it goes live. Tennessee only.</p></div>
-    <a class="btn go" href="https://nashville-unlisted-api.onrender.com/post">Post a deal free</a>
-  </div>
-</section>
 <section class="band" id="buy">
   <div class="wrap">
     <h2>How buying works</h2>
