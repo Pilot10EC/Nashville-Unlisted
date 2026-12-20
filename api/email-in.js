@@ -97,8 +97,10 @@ async function pull(mailbox, folder) {
 }
 
 let running = false;
+let warned = false;
 export async function emailTick() {
-  if (running || !graphConfigured()) return;
+  if (!graphConfigured()) { if (!warned) console.log('[email] not checking mail: MS_TENANT_ID, MS_CLIENT_ID or MS_CLIENT_SECRET is empty'); warned = true; return; }
+  if (running) return;
   running = true;
   if (!status.lastRun) console.log(`[email] checking ${mailboxes().join(', ')} every 2 minutes`);
   try {
