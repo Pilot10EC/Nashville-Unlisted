@@ -80,12 +80,12 @@ export function membersRouter({ page, upload, prepImage, writeDealSheet, aiReady
 
   // ---- landing: sign up or log in ----
   const landing = (err = '', vals = {}, tab = 'signup') => view('Post a deal', `<p class="crumb"><a href="${DEALS}">${INVESTOR_BRAND} Deals</a> · Post a deal</p>
-    <h1>Post your Tennessee deal free</h1>
+    <h1>Post your Tennessee deal free. No subscription required.</h1>
     <p class="lede">Wholesalers, agents and owners: put your off-market Tennessee deal in front of our buyers list at no cost. Sign up, post the deal with photos, and we review it, usually within a business day.</p>
-    <ul><li>Free to sign up and free to post</li><li>Tennessee properties only</li><li>Buyers contact you directly. We don't take a cut.</li><li>Every post is reviewed before it goes live</li></ul>
+    <ul><li><b>100% free: no subscription, no listing fees, no credit card</b></li><li>Free to sign up and free to post as many deals as you have</li><li>Tennessee properties only</li><li>Buyers contact you directly. We don't take a cut.</li><li>Every post is reviewed before it goes live</li></ul>
     ${err ? `<p class="err">${esc(err)}</p>` : ''}
     <div class="two">
-      <div class="box"><h2 style="margin-top:0">Create a free account</h2><form class="f" method="post" action="/post/signup">
+      <div class="box"><h2 style="margin-top:0">Create a free account</h2><p class="fine" style="margin-top:-6px">No subscription and no credit card. Ever.</p><form class="f" method="post" action="/post/signup">
         <label>Your name<input name="name" required autocomplete="name" value="${esc(vals.name)}"></label>
         <label>Company (optional)<input name="company" autocomplete="organization" value="${esc(vals.company)}"></label>
         <label>Email<input name="email" type="email" required autocomplete="email" value="${esc(vals.email)}"></label>
