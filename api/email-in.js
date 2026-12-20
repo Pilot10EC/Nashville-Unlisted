@@ -44,7 +44,10 @@ export async function migrateEmail() {
     );
     create unique index if not exists emails_graph_uq on emails (mailbox, graph_id);
     create index if not exists emails_seller on emails (seller_id, sent_at);
-    create index if not exists emails_buyer on emails (buyer_id, sent_at);`);
+    create index if not exists emails_buyer on emails (buyer_id, sent_at);
+    alter table emails add column if not exists audience text;
+    update emails set audience = case when buyer_id is not null then 'investors' when seller_id is not null then 'homeowners'
+      when to_emails ilike '%uaustaunex%' or mailbox ilike '%nashvilleunlisted%' then 'investors' else 'homeowners' end where audience is null;`);
 }
 
 // The other person in the email: the sender for incoming mail, the first outside recipient for mail we sent.
@@ -86,9 +89,10 @@ async function pull(mailbox, folder) {
         const a = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/messages/${encodeURIComponent(m.id)}/attachments?$select=name,size`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${await graphAuth()}` } }).then(x => x.json()).catch(() => ({}));
         attachments = (a.value || []).map(x => x.name).filter(Boolean).join(', ') || null;
       }
-      const { rowCount } = await q(`insert into emails (sent_at, mailbox, graph_id, direction, from_email, from_name, to_emails, subject, body, attachments, seller_id, buyer_id)
-        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) on conflict (mailbox, graph_id) do nothing`,
-        [when, mailbox, m.id, direction, from, m.from?.emailAddress?.name || null, to.join(', '), m.subject || '', trimBody(m.uniqueBody?.content || m.body?.content), attachments, who.sellerId || null, who.buyerId || null]);
+      const audience = who.buyerId ? 'investors' : who.sellerId ? 'homeowners' : /nashvilleunlisted/i.test(mailbox) ? 'investors' : 'homeowners';
+      const { rowCount } = await q(`insert into emails (sent_at, mailbox, graph_id, direction, from_email, from_name, to_emails, subject, body, attachments, seller_id, buyer_id, audience)
+        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) on conflict (mailbox, graph_id) do nothing`,
+        [when, mailbox, m.id, direction, from, m.from?.emailAddress?.name || null, to.join(', '), m.subject || '', trimBody(m.uniqueBody?.content || m.body?.content), attachments, who.sellerId || null, who.buyerId || null, audience]);
       saved += rowCount;
       // A seller emailing us counts as a reply, the same as a text: stop automatic follow-ups and flag it.
       if (rowCount && direction === 'in' && who.sellerId) {
@@ -125,8 +129,8 @@ export async function emailTick() {
 
 // Emails that matched no one get linked once that address is put on a lead or investor (checked every run).
 async function relinkAll() {
-  for (const [table, col, order] of [['sellers', 'seller_id', 'created_at desc'], ['buyers', 'buyer_id', 'id']]) {
-    await q(`update emails e set ${col} = p.id from (select distinct on (lower(email)) id, lower(email) em from ${table} where coalesce(email, '') <> '' order by lower(email), ${order}) p
+  for (const [table, col, order, aud] of [['sellers', 'seller_id', 'created_at desc', 'homeowners'], ['buyers', 'buyer_id', 'id', 'investors']]) {
+    await q(`update emails e set ${col} = p.id, audience = '${aud}' from (select distinct on (lower(email)) id, lower(email) em from ${table} where coalesce(email, '') <> '' order by lower(email), ${order}) p
       where e.seller_id is null and e.buyer_id is null and p.em !~ '@(4neighborshomebuyers|forneighborshomebuyers|nashvilleunlisted)\\.com$'
       and (lower(e.from_email) = p.em or (e.direction = 'out' and (', ' || lower(e.to_emails) || ',') like '%, ' || p.em || ',%'))`);
   }
@@ -149,11 +153,11 @@ const list = rows => `<ul class="tl">${rows.map(m => `<li><span class="k">${m.di
 function resendSignatureOk(req, raw) {
   const id = req.get('svix-id'), ts = req.get('svix-timestamp'), sigs = String(req.get('svix-signature') || '');
   if (!id || !ts || !sigs || Math.abs(Date.now() / 1000 - Number(ts)) > 600) return null;
-  for (const [secret, apiKey] of [[env.RESEND_WEBHOOK_SECRET_SELLERS, env.RESEND_API_KEY_SELLERS || env.RESEND_API_KEY], [env.RESEND_WEBHOOK_SECRET, env.RESEND_API_KEY]]) {
+  for (const [secret, apiKey, audience] of [[env.RESEND_WEBHOOK_SECRET_SELLERS, env.RESEND_API_KEY_SELLERS || env.RESEND_API_KEY, 'homeowners'], [env.RESEND_WEBHOOK_SECRET, env.RESEND_API_KEY, 'investors']]) {
     if (!secret) continue;
     const key = Buffer.from(String(secret).replace(/^whsec_/, ''), 'base64');
     const want = crypto.createHmac('sha256', key).update(`${id}.${ts}.${raw}`).digest();
-    if (sigs.split(' ').some(p => { const b = Buffer.from(p.split(',')[1] || '', 'base64'); return b.length === want.length && crypto.timingSafeEqual(b, want); })) return apiKey;
+    if (sigs.split(' ').some(p => { const b = Buffer.from(p.split(',')[1] || '', 'base64'); return b.length === want.length && crypto.timingSafeEqual(b, want); })) return { apiKey, audience };
   }
   return null;
 }
@@ -163,13 +167,13 @@ const htmlText = h => String(h || '').replace(/<(br|\/p|\/div|\/li|\/tr)[^>]*>/g
 
 export async function resendInbound(req, res) {
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
-  const apiKey = resendSignatureOk(req, raw);
-  if (!apiKey) { console.error('[email] Resend webhook with a bad or unknown signature'); return res.sendStatus(401); }
+  const team = resendSignatureOk(req, raw);
+  if (!team) { console.error('[email] Resend webhook with a bad or unknown signature'); return res.sendStatus(401); }
   let ev; try { ev = JSON.parse(raw); } catch { return res.sendStatus(400); }
   res.sendStatus(200);
   if (ev.type !== 'email.received' || !ev.data?.email_id) return;
   try {
-    const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(ev.data.email_id)}`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${apiKey}` } });
+    const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(ev.data.email_id)}`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${team.apiKey}` } });
     const m = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`Resend fetch failed: ${m.message || r.status}`);
     let from = bare(m.from || ev.data.from), fromName = nameOf(m.from);
@@ -184,10 +188,11 @@ export async function resendInbound(req, res) {
     const to = [].concat(m.to || ev.data.to || [], m.cc || ev.data.cc || []).map(bare).filter(Boolean);
     const who = await match([from]);
     const subject = String(m.subject || ev.data.subject || '').replace(/^\s*(fw|fwd):\s*/i, '');
-    const { rowCount } = await q(`insert into emails (sent_at, mailbox, graph_id, direction, from_email, from_name, to_emails, subject, body, attachments, seller_id, buyer_id)
-      values ($1,'resend',$2,'in',$3,$4,$5,$6,$7,$8,$9,$10) on conflict (mailbox, graph_id) do nothing`,
+    const audience = who.buyerId ? 'investors' : who.sellerId ? 'homeowners' : team.audience;
+    const { rowCount } = await q(`insert into emails (sent_at, mailbox, graph_id, direction, from_email, from_name, to_emails, subject, body, attachments, seller_id, buyer_id, audience)
+      values ($1,'resend',$2,'in',$3,$4,$5,$6,$7,$8,$9,$10,$11) on conflict (mailbox, graph_id) do nothing`,
       [m.created_at || ev.data.created_at || new Date().toISOString(), ev.data.email_id, from, fromName, to.join(', '), subject, trimBody(body),
-        (m.attachments || ev.data.attachments || []).map(a => a.filename).filter(Boolean).join(', ') || null, who.sellerId || null, who.buyerId || null]);
+        (m.attachments || ev.data.attachments || []).map(a => a.filename).filter(Boolean).join(', ') || null, who.sellerId || null, who.buyerId || null, audience]);
     if (rowCount && who.sellerId) {
       await q(`update sellers set replied_at = coalesce(replied_at, now()), status = case when status = 'new' then 'replied' else status end where id = $1`, [who.sellerId]);
       await q('update sellers set next_followup_at = now() where id = $1 and status <> all($2)', [who.sellerId, ['closed', 'dead']]);
@@ -201,23 +206,39 @@ export const resendInboundReady = () => !!((env.RESEND_API_KEY || env.RESEND_API
 export function emailAdmin() {
   return (r, { page }) => {
     r.get('/email', async (req, res) => {
-      const all = req.query.all === '1';
+      const all = req.query.all === '1', aud = req.query.a === 'investors' ? 'investors' : 'homeowners', isInv = aud === 'investors';
       const { rows } = await q(`select e.*, s.address, b.name buyer_name, b.email buyer_email from emails e left join sellers s on s.id = e.seller_id left join buyers b on b.id = e.buyer_id
-        ${all ? '' : `where e.seller_id is null and e.buyer_id is null and not e.dismissed and e.direction = 'in'`} order by e.sent_at desc limit 200`);
-      const setup = !graphConfigured() ? (resendInboundReady()
-          ? `<p class="muted">Email comes in through Resend: info@ forwards a copy of each email to Boaz${status.resendLast ? `, last one ${dt(status.resendLast)}` : ''}. Emails from a seller's or investor's address go on their record automatically.</p>${status.resendError ? `<p class="card" style="border-left:5px solid #c62828">${esc(status.resendError)}</p>` : ''}`
-          : `<p class="card" style="border-left:5px solid #c62828">Email isn't connected yet.</p>`)
-        : status.error ? `<p class="card" style="border-left:5px solid #c62828"><b>Email isn't coming in.</b> ${esc(status.error)}</p>`
-        : `<p class="muted">Checking ${mailboxes().map(esc).join(', ')} every 2 minutes${status.lastRun ? `, last checked ${dt(status.lastRun)}` : ''}. Emails from a seller's or investor's address go on their record automatically.</p>`;
+        where coalesce(e.audience, 'homeowners') = $1 ${all ? '' : `and e.seller_id is null and e.buyer_id is null and not e.dismissed and e.direction = 'in'`} order by e.sent_at desc limit 200`, [aud]);
+      const { rows: cnt } = await q(`select coalesce(audience, 'homeowners') a, count(*)::int n from emails where seller_id is null and buyer_id is null and not dismissed and direction = 'in' group by 1`);
+      const n = a => cnt.find(c => c.a === a)?.n || 0;
+      const tab = (a, label) => `<a href="/admin/email?a=${a}${all ? '&all=1' : ''}" class="btn ${aud === a ? '' : 'btn2'} sm">${label}${n(a) ? ` (${n(a)})` : ''}</a>`;
+      const setup = graphConfigured() && status.error ? `<p class="card" style="border-left:5px solid #c62828"><b>Email isn't coming in.</b> ${esc(status.error)}</p>`
+        : status.resendError ? `<p class="card" style="border-left:5px solid #c62828">${esc(status.resendError)}</p>`
+        : !graphConfigured() && !resendInboundReady() ? `<p class="card" style="border-left:5px solid #c62828">Email isn't connected yet.</p>` : '';
       res.send(page(req, 'Email', `<h1>Email inbox</h1>${setup}
-        <p><a href="/admin/email${all ? '' : '?all=1'}">${all ? '← Only unmatched email' : 'Show all email, matched too'}</a></p>
-        ${!all ? '<p class="muted">These came from addresses that aren\'t on any lead or investor. Add the lead or investor (or put this email address on their record) and it moves there, or dismiss junk.</p>' : ''}
+        <div class="row" style="margin-bottom:12px">${tab('homeowners', 'Homeowners · info@4neighborshomebuyers.com')}${tab('investors', 'Investors · support@nashvilleunlisted.com')}</div>
+        <p class="muted">${isInv ? 'Email to Nashville Unlisted. Emails from an investor on your list go on their investor record automatically.' : 'Email to Four Neighbors. Emails from a seller lead go on their lead automatically.'}
+          ${all ? '' : ` Shown here: email from addresses that aren't in Boaz yet. Add them ${isInv ? 'as an investor' : 'as a lead'} and their email moves to their record, or dismiss junk.`}
+          <a href="/admin/email?a=${aud}${all ? '' : '&all=1'}">${all ? 'Only show new senders' : 'Show all, matched too'}</a></p>
         ${rows.map(m => `<div class="card"><div class="row" style="justify-content:space-between"><div><b>${esc(m.subject || '(no subject)')}</b><div class="muted" style="font-size:13px">${m.direction === 'in' ? `From ${esc(m.from_name ? `${m.from_name} <${m.from_email}>` : m.from_email)}` : `Sent to ${esc(m.to_emails)}`} · ${dt(m.sent_at)}</div>
           ${m.seller_id ? `<div style="font-size:13px">Lead: <a href="/admin/lead/${m.seller_id}#emails">${esc(m.address)}</a></div>` : m.buyer_id ? `<div style="font-size:13px">Investor: <a href="/admin/buyer/${m.buyer_id}#emails">${esc(m.buyer_name || m.buyer_email)}</a></div>` : ''}</div>
-          ${!m.seller_id && !m.buyer_id ? `<div class="row"><a class="btn btn2 sm" href="/admin/leads/new?email=${encodeURIComponent(m.from_email || '')}&name=${encodeURIComponent(m.from_name || '')}">Add as lead</a><form method="post" action="/admin/email/${m.id}/dismiss" style="margin:0"><button class="btn2 sm">Dismiss</button></form></div>` : ''}</div>
+          ${!m.seller_id && !m.buyer_id ? `<div class="row">${isInv ? `<form method="post" action="/admin/email/${m.id}/add-investor" style="margin:0"><button class="btn2 sm">Add as investor</button></form>` : `<a class="btn btn2 sm" href="/admin/leads/new?email=${encodeURIComponent(m.from_email || '')}&name=${encodeURIComponent(m.from_name || '')}">Add as lead</a>`}
+            <form method="post" action="/admin/email/${m.id}/move" style="margin:0"><button class="btn2 sm" title="Move to the other inbox">Move to ${isInv ? 'Homeowners' : 'Investors'}</button></form>
+            <form method="post" action="/admin/email/${m.id}/dismiss" style="margin:0"><button class="btn2 sm">Dismiss</button></form></div>` : ''}</div>
           ${m.body ? `<details><summary class="muted" style="cursor:pointer;font-size:13px">Message</summary><div style="white-space:pre-line">${esc(m.body)}</div></details>` : ''}${m.attachments ? `<div class="muted" style="font-size:13px">Attachments (open in Outlook): ${esc(m.attachments)}</div>` : ''}</div>`).join('') || '<p class="card muted">Nothing here.</p>'}`, 'email'));
     });
-    r.post('/email/:id/dismiss', async (req, res) => { await q('update emails set dismissed = true where id = $1', [+req.params.id || 0]); res.redirect('/admin/email'); });
+    const back = async (id, res) => { const { rows: [e] } = await q('select audience from emails where id = $1', [id]); res.redirect(`/admin/email?a=${e?.audience === 'investors' ? 'investors' : 'homeowners'}`); };
+    r.post('/email/:id/dismiss', async (req, res) => { const id = +req.params.id || 0; await q('update emails set dismissed = true where id = $1', [id]); await back(id, res); });
+    r.post('/email/:id/move', async (req, res) => { const id = +req.params.id || 0; await q(`update emails set audience = case when audience = 'investors' then 'homeowners' else 'investors' end where id = $1 and seller_id is null and buyer_id is null`, [id]); await back(id, res); });
+    // Add the sender to the investors list (or find them there) and move all their email onto that record.
+    r.post('/email/:id/add-investor', async (req, res) => {
+      const { rows: [e] } = await q('select from_email, from_name from emails where id = $1', [+req.params.id || 0]);
+      const email = String(e?.from_email || '').trim().toLowerCase();
+      if (!email || OURS.test(email)) return res.redirect('/admin/email?a=investors');
+      const { rows: [b] } = await q(`insert into buyers (email, name, notes) values ($1, $2, 'Added from an email in Boaz') on conflict (lower(email)) do update set email = buyers.email returning id`, [email, e.from_name || null]);
+      await q(`update emails set buyer_id = $1, audience = 'investors' where seller_id is null and buyer_id is null and lower(from_email) = $2`, [b.id, email]);
+      res.redirect(`/admin/buyer/${b.id}#emails`);
+    });
     r.post('/email/check', async (req, res) => { await emailTick(); res.redirect('/admin/email'); });
   };
 }
