@@ -33,7 +33,7 @@ const hashPw = pw => { const salt = crypto.randomBytes(16).toString('hex'); retu
 const checkPw = (pw, stored) => { const [salt, h] = String(stored).split(':'); if (!salt || !h) return false; const a = crypto.scryptSync(pw, salt, 64), b = Buffer.from(h, 'hex'); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 const secret = () => process.env.SESSION_SECRET || crypto.createHash('sha256').update('nu:' + (process.env.ADMIN_PASSWORD || '')).digest('hex');
 const sign = v => crypto.createHmac('sha256', secret()).update(v).digest('base64url');
-const makeCookie = uid => { const v = `${uid}.${Date.now() + 30 * 864e5}`; return `${v}.${sign(v)}`; };
+const makeCookie = (uid, days = 30) => { const v = `${uid}.${Date.now() + days * 864e5}`; return `${v}.${sign(v)}`; };
 function readCookie(req) {
   const m = (req.get('cookie') || '').match(/(?:^|;\s*)nu_s=([^;]+)/); if (!m) return null;
   const [uid, exp, sig] = decodeURIComponent(m[1]).split('.'); const v = `${uid}.${exp}`, good = sign(v);
@@ -727,6 +727,8 @@ export function adminRouter(d) {
   r.get('/export/buyers.csv', async (req, res) => { const { rows } = await q('select created_at,name,company,email,phone,strategy,max_price,areas,notes,sms_consent,opted_out from buyers order by created_at'); res.type('text/csv').attachment('investors.csv').send(csv(rows)); });
   r.get('/export/sellers.csv', async (req, res) => { const { rows } = await q("select created_at,source,status,address,name,phone,email,motivation,timeline,asking_price,assigned_to,next_followup_at,last_contacted_at,notes,estimate->>'total_low' repair_low,estimate->>'total_high' repair_high,sms_consent,opted_out from sellers order by created_at"); res.type('text/csv').attachment('leads.csv').send(csv(rows)); });
 
-  for (const ext of d.extensions || []) ext(r, { page });
+  // The Moses phone app keeps people signed in for a year so they rarely see the login.
+  const keepSignedIn = (res, uid) => setCookie(res, makeCookie(uid, 365), 365 * 86400);
+  for (const ext of d.extensions || []) ext(r, { page, keepSignedIn });
   return r;
 }

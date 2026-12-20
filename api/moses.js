@@ -156,12 +156,13 @@ export function renderReply(md) {
 }
 
 export function mosesAdmin() {
-  return (r, { page }) => {
+  return (r, { page, keepSignedIn }) => {
     r.get('/moses', async (req, res) => {
       const { rows } = await q('select role, body, created_at from moses_messages where user_id = $1 order by id desc limit 40', [req.user.id]);
       const msgs = rows.reverse();
       const examples = ['Pull the signed contract for the Elm Street deal', "What's due this week?", 'Which deals close in the next 30 days and what are the fees?', 'Find the photos for the Gallatin lead', 'Make the seller notice of assignment for the Madison deal'];
       res.send(page(req, 'Moses', `<h1>Moses <span class="muted" style="font-size:15px;font-weight:500">your Boaz assistant</span></h1>
+      <p class="muted" style="margin-top:-6px">On your phone? Open <a href="/admin/app">the Moses app</a>, then Share → Add to Home Screen.</p>
       ${aiReady() ? '' : '<div class="card" style="border-left:5px solid #b8322a">Moses needs the ANTHROPIC_API_KEY setting on Render before he can answer.</div>'}
       <div class="card" id="chat" style="display:grid;gap:12px">${msgs.length ? msgs.map(m => m.role === 'user'
         ? `<div style="justify-self:end;max-width:85%;background:#0f6b6b;color:#fff;border-radius:14px 14px 4px 14px;padding:10px 14px;white-space:pre-wrap">${esc(m.body)}</div>`
@@ -178,5 +179,66 @@ export function mosesAdmin() {
       res.redirect('/admin/moses');
     });
     r.post('/moses/clear', async (req, res) => { await q('delete from moses_messages where user_id = $1', [req.user.id]); res.redirect('/admin/moses'); });
+    // ---------- Moses phone app (add to home screen) ----------
+    // Same conversation as the Moses page in Boaz, in a full-screen chat built for phones.
+    r.get('/app', async (req, res) => {
+      keepSignedIn?.(res, req.user.id);
+      const { rows } = await q('select role, body from moses_messages where user_id = $1 order by id desc limit 40', [req.user.id]);
+      const bubble = m => m.role === 'user' ? `<div class="u">${esc(m.body)}</div>` : `<div class="a"><div>${renderReply(m.body)}</div></div>`;
+      const examples = ["What's due this week?", 'Which leads need a call today?', 'Which deals close in the next 30 days?', 'Find the photos for the Gallatin lead'];
+      res.set('Cache-Control', 'no-store').send(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Moses</title><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Moses"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0f6b6b">
+<link rel="manifest" href="/moses-app/manifest.json"><link rel="apple-touch-icon" href="/moses-app/moses-180.png"><link rel="icon" href="/moses-app/moses-192.png">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{font:16px/1.45 -apple-system,system-ui,sans-serif;color:#1c2629;background:#f3f6f6;display:flex;flex-direction:column;height:100dvh}
+header{background:#0f6b6b;color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px;flex:none}header img{width:34px;height:34px;border-radius:9px}header b{font-size:18px}header span{font-size:12px;opacity:.8;display:block;line-height:1.1}
+header button{margin-left:auto;background:transparent;border:1px solid #ffffff88;color:#fff;border-radius:8px;padding:6px 10px;font:600 13px system-ui}
+#chat{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.u{align-self:flex-end;max-width:85%;background:#0f6b6b;color:#fff;border-radius:16px 16px 4px 16px;padding:9px 13px;white-space:pre-wrap;word-wrap:break-word}
+.a{align-self:flex-start;max-width:92%;background:#fff;border:1px solid #e1e8e8;border-radius:16px 16px 16px 4px;padding:9px 13px;word-wrap:break-word}.a ul{margin:4px 0;padding-left:20px}.a a{color:#0f6b6b;font-weight:600}
+.typing span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:#7a8a8d;animation:b 1s infinite}.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}
+.hello{color:#4d5b5e;text-align:center;margin:auto 0}.hello h2{color:#1c2629;margin:0 0 4px;font-size:20px}.chips{display:flex;flex-direction:column;gap:8px;margin-top:14px}.chips button{background:#fff;border:1px solid #cfd8d8;border-radius:12px;padding:10px 12px;font:15px system-ui;color:#1c2629;text-align:left}
+form{flex:none;display:flex;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);background:#fff;border-top:1px solid #e1e8e8}
+textarea{flex:1;font:16px system-ui;padding:10px 12px;border:1px solid #cfd8d8;border-radius:20px;resize:none;max-height:140px;min-height:44px;outline:none}textarea:focus{border-color:#0f6b6b}
+form button{background:#0f6b6b;color:#fff;border:0;border-radius:22px;min-width:64px;font:700 15px system-ui}form button:disabled{opacity:.5}
+${aiReady() ? '' : '.off{background:#fbe3dc;color:#8f241e;padding:10px 14px;font-size:14px}'}
+</style></head><body>
+<header><img src="/moses-app/moses-180.png" alt=""><div><b>Moses</b><span>Boaz assistant · ${esc(req.user.name)}</span></div><button id="new" type="button">New chat</button></header>
+${aiReady() ? '' : '<div class="off">Moses is offline: the AI key is not set up on the server.</div>'}
+<div id="chat">${rows.length ? rows.reverse().map(bubble).join('') : `<div class="hello" id="hello"><h2>Hi ${esc(String(req.user.name || '').split(' ')[0])}, ask me anything in Boaz.</h2>Leads, investors, deals, transactions and files.<div class="chips">${examples.map(e => `<button type="button">${esc(e)}</button>`).join('')}</div></div>`}</div>
+<form id="f"><textarea id="q" rows="1" placeholder="Ask Moses…" maxlength="2000" enterkeyhint="send"></textarea><button id="go">Send</button></form>
+<script>
+const chat = document.getElementById('chat'), f = document.getElementById('f'), box = document.getElementById('q'), go = document.getElementById('go');
+const down = () => chat.scrollTop = chat.scrollHeight; down();
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const add = (cls, html) => { document.getElementById('hello')?.remove(); const d = document.createElement('div'); d.className = cls; d.innerHTML = html; chat.append(d); down(); return d; };
+box.addEventListener('input', () => { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 140) + 'px'; });
+box.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); f.requestSubmit(); } });
+document.querySelectorAll('.chips button').forEach(b => b.onclick = () => { box.value = b.textContent; f.requestSubmit(); });
+f.onsubmit = async e => {
+  e.preventDefault(); const text = box.value.trim(); if (!text || go.disabled) return;
+  add('u', esc(text)); box.value = ''; box.style.height = 'auto'; go.disabled = true;
+  const t = add('a typing', '<span></span><span></span><span></span>');
+  try {
+    const r = await fetch('/admin/app/ask', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ q: text }), credentials: 'same-origin' });
+    if (r.redirected || r.status === 401) { location.href = '/admin/login?next=/admin/app'; return; }
+    const j = await r.json(); t.className = 'a'; t.innerHTML = '<div>' + j.html + '</div>';
+  } catch { t.className = 'a'; t.textContent = 'No connection. Check your signal and try again.'; }
+  go.disabled = false; down();
+};
+document.getElementById('new').onclick = async () => { if (!confirm('Start a new conversation?')) return; await fetch('/admin/app/clear', { method: 'POST', credentials: 'same-origin' }); location.reload(); };
+</script></body></html>`);
+    });
+    r.post('/app/ask', async (req, res) => {
+      const text = String(req.body.q || '').trim().slice(0, 2000);
+      if (!text) return res.json({ html: '' });
+      if (!aiReady()) return res.json({ html: 'Moses is offline: the AI key is not set up on the server.' });
+      try { res.json({ html: renderReply(await askMoses(req.user, text)) }); }
+      catch (e) { console.error('moses app', e.message); res.json({ html: 'Sorry, something went wrong on my end. Please try again in a minute.' }); }
+    });
+    r.post('/app/clear', async (req, res) => { await q('delete from moses_messages where user_id = $1', [req.user.id]); res.json({ ok: true }); });
+
   };
 }

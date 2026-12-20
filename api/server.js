@@ -289,6 +289,14 @@ async function followUps() {
   }
 }
 
+// ---- Moses phone app: icon and manifest are public so phones can add it to the home screen ----
+const MOSES_DIR = new URL('./public/', import.meta.url).pathname;
+for (const n of [180, 192, 512]) app.get(`/moses-app/moses-${n}.png`, (req, res) => res.set('Cache-Control', 'public, max-age=86400').sendFile(`${MOSES_DIR}moses-${n}.png`));
+app.get('/moses-app/manifest.json', (req, res) => res.type('application/manifest+json').json({
+  name: 'Moses', short_name: 'Moses', description: 'Boaz assistant for the Four Neighbors team', start_url: '/admin/app', scope: '/admin/', display: 'standalone',
+  background_color: '#f3f6f6', theme_color: '#0f6b6b', icons: [192, 512].map(n => ({ src: `/moses-app/moses-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })) }));
+app.get('/moses', (req, res) => res.redirect('/admin/app'));
+
 app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), email: emailReady(), auctionVideo: auctionHealth().video }));
 auctionPublic(app, { page, dealHtml });
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
