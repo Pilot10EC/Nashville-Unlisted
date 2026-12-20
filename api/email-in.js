@@ -176,9 +176,11 @@ export async function resendInbound(req, res) {
     let body = m.text || htmlText(m.html);
     // Forwarded with "Fw:" (not redirected): the real sender is in the forwarded header block.
     if (OURS.test(from)) {
-      const fm = String(body).match(/^\s*From:\s*(.+)$/im);
+      const fm = String(body).match(/^\s*From:\s*(.*@.+)$/im);
       if (fm && !OURS.test(bare(fm[1]))) { from = bare(fm[1]); fromName = nameOf(fm[1]) || fromName; body = String(body).slice(String(body).indexOf(fm[0]) + fm[0].length).replace(/^(\s*(Sent|Date|To|Cc|Subject):.*\n)+/im, ''); }
     }
+    // Our own mail (Boaz alerts, deal blasts) forwarded back from the mailbox: not a conversation, skip it.
+    if (OURS.test(from)) { console.log(`[email] skipped our own email via Resend: ${m.subject || ev.data.subject || ''}`); return; }
     const to = [].concat(m.to || ev.data.to || [], m.cc || ev.data.cc || []).map(bare).filter(Boolean);
     const who = await match([from]);
     const subject = String(m.subject || ev.data.subject || '').replace(/^\s*(fw|fwd):\s*/i, '');
