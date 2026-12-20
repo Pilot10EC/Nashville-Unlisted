@@ -3,7 +3,7 @@ import sharp from 'sharp';
 
 const MODEL = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5';
 let client = null;
-export const aiReady = () => !!process.env.ANTHROPIC_API_KEY;
+export const aiReady = () => /^sk-ant-/.test(process.env.ANTHROPIC_API_KEY || ''); // ignores the placeholder until a real key is pasted in
 export function ai() {
   if (!client) client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   return client;
