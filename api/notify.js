@@ -57,6 +57,12 @@ async function graphSend({ to, subject, text, html, attachments }) {
 }
 
 // Check the email login once at startup so problems show in the logs.
+// If EMAIL_TEST_TO is set, also send one test email to that address at startup (remove it after).
+setTimeout(() => {
+  if (!env.EMAIL_TEST_TO) return;
+  sendEmail({ to: env.EMAIL_TEST_TO, subject: `Test email from ${INVESTOR_BRAND}`, text: `This is a test from the ${INVESTOR_BRAND} / ${BRAND} website server.\n\nIf you're reading this, outgoing email works: password resets, welcome emails, deal approvals and lead alerts will send from ${env.FROM_EMAIL || env.SMTP_USER}.\n\nSent ${new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })} Central.` })
+    .then(r => console.log(`email: test to ${env.EMAIL_TEST_TO}: ${r.ok ? 'SENT' : 'NOT SENT ' + (r.error || r.skipped)}`));
+}, 3000);
 if (mailer && !(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET)) {
   mailer.verify().then(() => console.log(`email: SMTP login OK (${env.SMTP_USER} via ${env.SMTP_HOST})`)).catch(e => console.error(`email: SMTP login FAILED (${env.SMTP_USER} via ${env.SMTP_HOST}): ${e.message}`));
 }
