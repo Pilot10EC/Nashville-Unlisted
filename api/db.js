@@ -105,5 +105,7 @@ export async function migrate() {
       body text,
       seller_id int references sellers(id) on delete set null
     );
+    alter table messages add column if not exists sent_by text;
+    create index if not exists messages_seller on messages (seller_id, created_at);
   `);
 }

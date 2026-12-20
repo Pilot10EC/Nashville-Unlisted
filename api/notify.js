@@ -109,7 +109,7 @@ export function normalizePhone(p) {
   return null;
 }
 
-export async function sendSms(to, body, sellerId = null) {
+export async function sendSms(to, body, sellerId = null, sentBy = null) {
   const num = normalizePhone(to);
   if (!num) return { error: 'bad number' };
   if (!smsReady()) return { skipped: 'sms not configured' };
@@ -118,7 +118,7 @@ export async function sendSms(to, body, sellerId = null) {
     if (env.TWILIO_MESSAGING_SERVICE_SID) opts.messagingServiceSid = env.TWILIO_MESSAGING_SERVICE_SID;
     else opts.from = env.TWILIO_FROM;
     await tw.messages.create(opts);
-    await q('insert into messages (direction, phone, body, seller_id) values ($1,$2,$3,$4)', ['out', num, body, sellerId]);
+    await q('insert into messages (direction, phone, body, seller_id, sent_by) values ($1,$2,$3,$4,$5)', ['out', num, body, sellerId, sentBy]);
     return { ok: true };
   } catch (e) {
     console.error('sms failed', e.message);

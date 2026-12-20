@@ -1,7 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
-import { API, BRAND, INVESTOR_BRAND, SITE, CONTACT_NAME, CONTACT_PHONE, alertSms, alertEmail, sendEmail, sendSms } from './notify.js';
+import { API, BRAND, INVESTOR_BRAND, SITE, CONTACT_NAME, CONTACT_PHONE, alertSms, alertEmail, sendEmail, sendSms, smsReady } from './notify.js';
 import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen, book, ics, central } from './schedule.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -284,10 +284,18 @@ export function adminRouter(d) {
     const [{ rows: photos }, { rows: acts }, { rows: msgs }, { rows: users }] = await Promise.all([
       q('select id from seller_photos where seller_id = $1 order by id', [id]),
       q('select created_at, user_name who, kind, body from activities where seller_id = $1', [id]),
-      q(`select created_at, case when direction = 'in' then 'Seller' else 'Automatic' end who, case when direction = 'in' then 'Text received' else 'Text sent' end kind, body from messages where seller_id = $1`, [id]),
+      // every text to or from this seller: linked to the lead, or from their number before the lead existed
+      q(`select created_at, direction, sent_by, body from messages where seller_id = $1 or (seller_id is null and length($2) = 10 and right(regexp_replace(phone, '\\D', '', 'g'), 10) = $2) order by created_at`, [id, String((await q('select phone from sellers where id = $1', [id])).rows[0]?.phone || '').replace(/\D/g, '').slice(-10)]),
       q('select name from users order by name')]);
     const { rows: lv } = await q(`select * from appointments where seller_id = $1 and status = 'booked' and ends_at > now() order by starts_at`, [id]);
-    const tl = [...acts, ...msgs].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const tl = acts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const canText = smsReady() && !!String(s.phone || '').replace(/\D/g, '') && !s.opted_out, needOk = !s.sms_consent && !s.replied_at;
+    const convo = `<div class="card" id="texts"><h2 style="margin-top:0">Text conversation</h2>
+      <div style="max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px" id="thread">${msgs.map(m => `<div style="align-self:${m.direction === 'in' ? 'flex-start' : 'flex-end'};max-width:80%;background:${m.direction === 'in' ? '#eef2f2' : '#0f6b6b'};color:${m.direction === 'in' ? '#1c2629' : '#fff'};border-radius:14px;padding:8px 12px;white-space:pre-wrap">${esc(m.body)}<div style="font-size:12px;opacity:.75;margin-top:2px">${m.direction === 'in' ? esc(s.name || 'Seller') : esc(m.sent_by || 'Automatic text')} · ${dt(m.created_at)}</div></div>`).join('') || '<p class="muted" style="margin:0">No texts yet.</p>'}</div>
+      ${req.query.sms ? `<p style="margin:0 0 10px;color:${req.query.sms === 'ok' ? '#2e7d32' : '#c62828'}"><b>${req.query.sms === 'ok' ? 'Text sent and saved to this lead.' : `Text not sent: ${esc(req.query.sms)}`}</b></p>` : ''}
+      ${canText ? `<form method="post" action="/admin/lead/${id}/text" style="display:grid;gap:8px"><textarea name="body" required maxlength="1000" placeholder="Type a text to ${esc(s.name || 'the seller')}…"></textarea>${needOk ? '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="ok" value="1" required style="width:18px;height:18px;min-height:0;margin:0"> The seller said it\'s OK to text them</label>' : ''}<div><button>Send text</button></div><p class="muted" style="margin:0;font-size:13px">Sent from the business number. Their replies come back here automatically.</p></form>`
+        : `<p class="muted" style="margin:0">${s.opted_out ? 'This seller opted out of texts (replied STOP).' : !smsReady() ? 'Texting is not set up on the server.' : 'Add a phone number to text this seller.'}</p>`}</div>
+      <script>const th = document.getElementById('thread'); if (th) th.scrollTop = th.scrollHeight;</script>`;
     const e = s.estimate, digits = String(s.phone || '').replace(/\D/g, '');
     const nextStatus = ['new', 'replied'].includes(s.status) ? 'contacted' : s.status;
     res.send(page(req, 'Lead', `<p class="muted" style="margin:0"><a href="/admin/leads">← All leads</a></p><h1 style="margin-bottom:6px">${esc(s.address)}</h1>
@@ -302,9 +310,10 @@ export function adminRouter(d) {
         <label>Length<select name="minutes"><option value="30">30 min</option><option value="45">45 min</option><option value="60" selected>1 hour</option><option value="90">1.5 hours</option></select></label>
         <div><button>Schedule visit</button></div>
       </form></details>`}
-    ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="sms:${digits}">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}<a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a>${teamBtn(id)}</div>` : `<div class="row" style="margin-bottom:16px"><a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a>${teamBtn(id)}</div>`}
+    ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="#texts">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}<a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a>${teamBtn(id)}</div>` : `<div class="row" style="margin-bottom:16px"><a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a>${teamBtn(id)}</div>`}
     ${req.query.texted ? `<p class="card" style="border-left:5px solid ${req.query.texted === 'ok' ? '#2e7d32' : '#c62828'}">${req.query.texted === 'ok' ? 'Lead texted to the team.' : `Text not sent: ${esc(req.query.texted)}`}</p>` : ''}
     <div class="two"><div>
+      ${convo}
       <form class="card" method="post" action="/admin/lead/${id}/log" style="display:grid;gap:12px"><h2 style="margin:0">Log a follow-up</h2>
         <div class="grid"><label>What happened<select name="kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label><label>Status<select name="status">${STATUSES.map(x => `<option ${x === nextStatus ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
         <label>Notes<textarea name="body" placeholder="Talked to the owner, wants to sell in 60 days, roof leaks…"></textarea></label>
@@ -377,6 +386,19 @@ export function adminRouter(d) {
     const extra = [status && status !== old.status ? `Status: ${old.status} → ${status}` : '', next ? `Next follow-up: ${day(next)}` : 'No follow-up scheduled'].filter(Boolean).join(' · ');
     await logActivity({ sellerId: id, user: req.user.name, kind, body: [String(b.body || '').trim().slice(0, 3000), extra].filter(Boolean).join('\n') });
     res.redirect(`/admin/lead/${id}`);
+  });
+  r.post('/lead/:id/text', async (req, res) => {
+    const id = +req.params.id || 0, body = String(req.body.body || '').trim().slice(0, 1000);
+    const { rows: [s] } = await q('select * from sellers where id = $1', [id]);
+    if (!s) return res.sendStatus(404);
+    const back = m => res.redirect(`/admin/lead/${id}?sms=${encodeURIComponent(m)}#texts`);
+    if (!body) return back('the message was empty');
+    if (s.opted_out) return back('this seller opted out of texts');
+    if (!s.sms_consent && !s.replied_at && req.body.ok !== '1') return back('check the box confirming the seller said it is OK to text them');
+    const r = await sendSms(s.phone, body, id, req.user.name);
+    if (!r.ok) return back(r.error || r.skipped || 'unknown error');
+    await q(`update sellers set sms_consent = true, last_text_at = now(), last_contacted_at = now(), assigned_to = coalesce(assigned_to, $2), status = case when status in ('new', 'replied') then 'contacted' else status end where id = $1`, [id, req.user.name]);
+    back('ok');
   });
   r.post('/lead/:id/edit', async (req, res) => {
     const id = +req.params.id || 0, b = req.body, t = (v, n) => String(v || '').trim().slice(0, n);
