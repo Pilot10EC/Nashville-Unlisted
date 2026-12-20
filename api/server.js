@@ -4,6 +4,7 @@ import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, readContract, money } from './ai.js';
 import { migrateTC, tcAdmin, tcPortal, tcTick } from './tc.js';
 import { migrateMoses, mosesAdmin } from './moses.js';
+import { migrateSellerPortal, sellerPortal, sellerPortalAdmin } from './seller-portal.js';
 import { migrateMembers, membersRouter } from './members.js';
 import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealth } from './auction.js';
 import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
@@ -301,14 +302,15 @@ app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsRea
 auctionPublic(app, { page, dealHtml });
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
 app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
-  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin()] }));
+  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin(), sellerPortalAdmin()] }));
 app.use('/tc', tcPortal(docUpload));
+app.use('/my-sale', sellerPortal());
 app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiReady }));
 // boaz.<domain> is the team's login address: send it straight to Boaz.
 app.get('/', (req, res) => res.redirect(/^boaz\./i.test(req.hostname) ? '/admin' : SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateAuctions).then(() => {
+migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateSellerPortal).then(migrateAuctions).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();

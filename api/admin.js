@@ -2,6 +2,7 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
 import { API, BRAND, INVESTOR_BRAND, SITE, CONTACT_NAME, CONTACT_PHONE, alertSms, alertEmail, sendEmail, sendSms, smsReady } from './notify.js';
+import { offerCard } from './seller-portal.js';
 import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen, book, ics, central } from './schedule.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -392,6 +393,7 @@ export function adminRouter(d) {
         <div><button>Save follow-up</button></div><p class="muted" style="margin:0;font-size:13px">Logging a call, text, email or walkthrough marks the lead as contacted and stops the automatic follow-up texts.</p></form>
       <div class="card"><h2 style="margin-top:0">History</h2><ul class="tl">${tl.map(a => `<li><span class="k">${esc(a.kind)}</span> <span class="w">${dt(a.created_at)} · ${esc(a.who || '')}</span>${a.body ? `<div>${esc(a.body)}</div>` : ''}</li>`).join('') || '<li class="muted">No activity yet.</li>'}</ul></div>
     </div><div>
+      ${offerCard(s, req.query.offer)}
       <form class="card" method="post" action="/admin/lead/${id}/edit" style="display:grid;gap:10px"><h2 style="margin:0">Details</h2>
         <div class="grid"><label>Owner name<input name="name" value="${esc(s.name)}"></label><label>Phone<input name="phone" value="${esc(s.phone)}"></label><label>Email<input name="email" value="${esc(s.email)}"></label><label>Assigned to<select name="assigned_to"><option value="">—</option>${users.map(u => `<option ${u.name === s.assigned_to ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label></div>
         <label>Address<input name="address" value="${esc(s.address)}"></label>
