@@ -9,6 +9,7 @@ import { migrateMembers, membersRouter } from './members.js';
 import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealth } from './auction.js';
 import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
+import { migrateEmail, emailTick, emailAdmin } from './email-in.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
 const app = express();
@@ -354,7 +355,7 @@ app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsRea
 auctionPublic(app, { page, dealHtml });
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
 app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
-  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin(), sellerPortalAdmin()] }));
+  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin(), sellerPortalAdmin(), emailAdmin()] }));
 app.use('/tc', tcPortal(docUpload));
 app.use('/my-sale', sellerPortal());
 app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiReady }));
@@ -362,11 +363,13 @@ app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiRead
 app.get('/', (req, res) => res.redirect(/^boaz\./i.test(req.hostname) ? '/admin' : SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateSellerPortal).then(migrateAuctions).then(() => {
+migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateSellerPortal).then(migrateAuctions).then(migrateEmail).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
   setInterval(() => visitReminders().catch(e => console.error('reminders', e)), 15 * 60e3).unref();
   setInterval(() => tcTick().catch(e => console.error('tc tick', e)), 15 * 60e3).unref();
+  setTimeout(() => emailTick(), 20e3).unref();
+  setInterval(() => emailTick(), 2 * 60e3).unref();
   setInterval(() => auctionTick().catch(e => console.error('auction tick', e)), 1000).unref();
 }).catch(e => { console.error('migration failed', e); process.exit(1); });

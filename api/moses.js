@@ -16,8 +16,8 @@ const like = s => `%${String(s || '').trim().replace(/[%_]/g, '')}%`;
 const kb = n => `${Math.max(1, Math.round((n || 0) / 1024))} KB`;
 
 const TOOLS = [
-  { name: 'search', description: 'Search Boaz for seller leads, investors (buyers list), marketed deals and transactions by address, street, city, county, name, company, phone or email. Use a short distinctive term such as a street name or last name.',
-    input_schema: { type: 'object', properties: { query: { type: 'string' }, types: { type: 'array', items: { type: 'string', enum: ['leads', 'investors', 'deals', 'transactions'] }, description: 'Leave out to search everything' } }, required: ['query'] } },
+  { name: 'search', description: 'Search Boaz for seller leads, investors (buyers list), marketed deals, transactions and emails (to and from the company mailbox) by address, street, city, county, name, company, phone or email. Use a short distinctive term such as a street name or last name.',
+    input_schema: { type: 'object', properties: { query: { type: 'string' }, types: { type: 'array', items: { type: 'string', enum: ['leads', 'investors', 'deals', 'transactions', 'emails'] }, description: 'Leave out to search everything' } }, required: ['query'] } },
   { name: 'get_record', description: 'Full details of one record: a lead (with history), an investor, a marketed deal, or a transaction (with checklist, deadlines, documents and history).',
     input_schema: { type: 'object', properties: { type: { type: 'string', enum: ['lead', 'investor', 'deal', 'transaction'] }, id: { type: 'integer' } }, required: ['type', 'id'] } },
   { name: 'find_files', description: 'Find stored files: transaction documents (contracts, assignments, notices, title docs, uploads from title or buyers), seller photos and deal photos. Filter by words in the file name or property address, or by record id.',
@@ -32,11 +32,12 @@ const TOOLS = [
 export async function run(name, a, user) {
   switch (name) {
     case 'search': {
-      const types = a.types?.length ? a.types : ['leads', 'investors', 'deals', 'transactions'], p = [like(a.query)], out = {};
+      const types = a.types?.length ? a.types : ['leads', 'investors', 'deals', 'transactions', 'emails'], p = [like(a.query)], out = {};
       if (types.includes('leads')) out.leads = (await q(`select id, address, name, phone, status, created_at::date from sellers where address ilike $1 or name ilike $1 or phone ilike $1 or email ilike $1 or notes ilike $1 order by created_at desc limit 15`, p)).rows.map(r => ({ ...r, url: `/admin/lead/${r.id}` }));
       if (types.includes('investors')) out.investors = (await q(`select id, name, company, email, phone, areas, strategy from buyers where name ilike $1 or company ilike $1 or email ilike $1 or phone ilike $1 or areas ilike $1 or notes ilike $1 limit 15`, p)).rows.map(r => ({ ...r, url: `/admin/buyer/${r.id}` }));
       if (types.includes('deals')) out.deals = (await q(`select id, address, city, published, sheet->>'headline' headline from deals where address ilike $1 or city ilike $1 or sheet->>'headline' ilike $1 order by created_at desc limit 15`, p)).rows.map(r => ({ ...r, url: `/admin/deal/${r.id}` }));
       if (types.includes('transactions')) out.transactions = (await q(`select id, address, county, kind, stage, seller_name, coalesce(buyer_company, buyer_name) end_buyer, title_company, closing_date from tc_deals where address ilike $1 or county ilike $1 or seller_name ilike $1 or buyer_name ilike $1 or buyer_company ilike $1 or title_company ilike $1 order by created_at desc limit 15`, p)).rows.map(r => ({ ...r, kind: KINDS[r.kind], url: `/admin/tc/${r.id}` }));
+      if (types.includes('emails')) out.emails = (await q(`select id, sent_at, direction, from_name, from_email, to_emails, subject, left(body, 1500) body, attachments, seller_id, buyer_id from emails where subject ilike $1 or body ilike $1 or from_email ilike $1 or from_name ilike $1 or to_emails ilike $1 order by sent_at desc limit 15`, p)).rows.map(r => ({ ...r, url: r.seller_id ? `/admin/lead/${r.seller_id}#emails` : r.buyer_id ? `/admin/buyer/${r.buyer_id}#emails` : '/admin/email?all=1' }));
       return out;
     }
     case 'get_record': {
@@ -46,9 +47,10 @@ export async function run(name, a, user) {
         if (!s) return { error: 'not found' };
         const { rows: acts } = await q('select created_at, user_name, kind, left(body, 300) body from activities where seller_id = $1 order by created_at desc limit 15', [id]);
         const { rows: tx } = await q('select id, stage, kind from tc_deals where seller_id = $1', [id]);
-        return { ...s, url: `/admin/lead/${id}`, history: acts, transactions: tx.map(x => ({ ...x, kind: KINDS[x.kind], url: `/admin/tc/${x.id}` })) };
+        const { rows: em } = await q('select sent_at, direction, from_email, to_emails, subject, left(body, 800) body, attachments from emails where seller_id = $1 order by sent_at desc limit 10', [id]);
+        return { ...s, url: `/admin/lead/${id}`, history: acts, emails: em, transactions: tx.map(x => ({ ...x, kind: KINDS[x.kind], url: `/admin/tc/${x.id}` })) };
       }
-      if (a.type === 'investor') { const { rows: [b] } = await q('select * from buyers where id = $1', [id]); return b ? { ...b, url: `/admin/buyer/${id}` } : { error: 'not found' }; }
+      if (a.type === 'investor') { const { rows: [b] } = await q('select * from buyers where id = $1', [id]); if (!b) return { error: 'not found' }; const { rows: em } = await q('select sent_at, direction, from_email, to_emails, subject, left(body, 800) body, attachments from emails where buyer_id = $1 order by sent_at desc limit 10', [id]); return { ...b, url: `/admin/buyer/${id}`, emails: em }; }
       if (a.type === 'deal') { const { rows: [x] } = await q('select id, created_at, address, city, facts, sheet, published, sent_at, sent_count from deals where id = $1', [id]); return x ? { ...x, url: `/admin/deal/${id}`, public_url: x.published ? `/deal/${id}` : null } : { error: 'not found' }; }
       if (a.type === 'transaction') {
         const { rows: [x] } = await q('select * from tc_deals where id = $1', [id]); if (!x) return { error: 'not found' };

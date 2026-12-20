@@ -1,4 +1,5 @@
 import express from 'express';
+import { emailCard } from './email-in.js';
 import crypto from 'node:crypto';
 import { q } from './db.js';
 import { API, BRAND, INVESTOR_BRAND, SITE, CONTACT_NAME, CONTACT_PHONE, alertSms, alertEmail, sendEmail, sendSms, smsReady } from './notify.js';
@@ -24,7 +25,7 @@ const plusDays = n => centralMorning(ymd(new Date(Date.now() + n * 864e5)));
 
 export const OPEN = ['new', 'replied', 'contacted', 'walkthrough set', 'offer made', 'under contract', 'nurture'];
 export const STATUSES = [...OPEN, 'closed', 'dead'];
-const SOURCES = ['website form', 'photo estimator', 'phone call', 'text', 'referral', 'driving for dollars', 'mailer', 'other'];
+const SOURCES = ['website form', 'photo estimator', 'phone call', 'text', 'email', 'referral', 'driving for dollars', 'mailer', 'other'];
 const KINDS = ['Call', 'Text', 'Voicemail', 'Email', 'Walkthrough', 'Offer sent', 'Note'];
 const STRATS = ['Fix and flip', 'Buy and hold', 'BRRRR', 'New construction / lots', 'Wholesale'];
 const CAPS = { 'Under $150K': 150000, '$150K–$250K': 250000, '$250K–$400K': 400000, '$400K+': Infinity };
@@ -63,7 +64,7 @@ input,select,textarea{font:15px system-ui,sans-serif;padding:8px 10px;border:1px
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick label{display:flex;align-items:center;gap:6px;font-weight:500;border:1px solid #cfd8d8;border-radius:999px;padding:6px 12px;background:#fff;cursor:pointer}.quick input{width:auto;min-height:0;margin:0}
 .two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px}@media(max-width:860px){.two{grid-template-columns:1fr}}
 @media(max-width:640px){.hide-sm{display:none}}</style>
-</head><body>${user ? `<header><a href="/admin" style="font-weight:800;letter-spacing:.04em;opacity:1;margin-right:6px">BOAZ</a>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/auctions', 'Auctions', 'auctions')}${nav('/admin/tc', 'Transactions', 'tc')}${nav('/admin/moses', 'Ask Moses', 'moses')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
+</head><body>${user ? `<header><a href="/admin" style="font-weight:800;letter-spacing:.04em;opacity:1;margin-right:6px">BOAZ</a>${nav('/admin', 'Today', 'today')}${nav('/admin/leads', 'Leads', 'leads')}${nav('/admin/visits', 'Home visits', 'visits')}${nav('/admin/leads/new', '+ Add lead', 'add')}${nav('/admin/email', 'Email', 'email')}${nav('/admin/buyers', 'Investors', 'buyers')}${nav('/admin/deals', 'Deals', 'deals')}${nav('/admin/auctions', 'Auctions', 'auctions')}${nav('/admin/tc', 'Transactions', 'tc')}${nav('/admin/moses', 'Ask Moses', 'moses')}${nav('/admin/team', 'Team', 'team')}<span class="me">${esc(user.name)} · <a href="/admin/logout" style="padding:0;display:inline">Log out</a></span></header>` : ''}<main>${body}</main></body></html>`;
 }
 
 function fuBadge(s) {
@@ -337,7 +338,7 @@ export function adminRouter(d) {
   r.get('/leads/new', async (req, res) => {
     const { rows: users } = await q('select name from users order by name');
     res.send(page(req, 'Add lead', `<h1>Add a lead</h1><p class="muted">For calls, texts, referrals or anything that didn't come through the website.</p><form class="card" method="post" action="/admin/leads/new" style="display:grid;gap:12px">
-    <div class="grid"><label>Property address<input name="address" required></label><label>Owner name<input name="name"></label><label>Phone<input name="phone" type="tel"></label><label>Email<input name="email" type="email"></label><label>Source<select name="source">${SOURCES.map(s => `<option ${s === 'phone call' ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Assigned to<select name="assigned_to">${users.map(u => `<option ${u.name === req.user.name ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label></div>
+    <div class="grid"><label>Property address<input name="address" required></label><label>Owner name<input name="name" value="${esc(req.query.name || '')}"></label><label>Phone<input name="phone" type="tel"></label><label>Email<input name="email" type="email" value="${esc(req.query.email || '')}"></label><label>Source<select name="source">${SOURCES.map(s => `<option ${s === (req.query.email && SOURCES.includes('email') ? 'email' : 'phone call') ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Assigned to<select name="assigned_to">${users.map(u => `<option ${u.name === req.user.name ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label></div>
     <div class="grid"><label>Motivation / situation<input name="motivation" placeholder="Inherited, behind on payments…"></label><label>Timeline<input name="timeline" placeholder="ASAP, 30 days, flexible…"></label><label>Asking price<input name="asking_price"></label></div>
     <label>Notes<textarea name="notes"></textarea></label>
     <label>Next follow-up</label>${followupPicker()}
@@ -367,6 +368,7 @@ export function adminRouter(d) {
     const { rows: lv } = await q(`select * from appointments where seller_id = $1 and status = 'booked' and ends_at > now() order by starts_at`, [id]);
     const tl = acts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     const canText = smsReady() && !!String(s.phone || '').replace(/\D/g, '') && !s.opted_out, needOk = !s.sms_consent && !s.replied_at;
+    const emailsHtml = await emailCard({ sellerId: id });
     const convo = textThread({ msgs, them: s.name || 'Seller', action: `/admin/lead/${id}/text`, flash: req.query.sms, canText, needOk, optedOut: s.opted_out, label: 'this seller' });
     const e = s.estimate, digits = String(s.phone || '').replace(/\D/g, '');
     const nextStatus = ['new', 'replied'].includes(s.status) ? 'contacted' : s.status;
@@ -386,6 +388,7 @@ export function adminRouter(d) {
     ${req.query.texted ? `<p class="card" style="border-left:5px solid ${req.query.texted === 'ok' ? '#2e7d32' : '#c62828'}">${req.query.texted === 'ok' ? 'Lead texted to the team.' : `Text not sent: ${esc(req.query.texted)}`}</p>` : ''}
     <div class="two"><div>
       ${convo}
+      ${emailsHtml}
       <form class="card" method="post" action="/admin/lead/${id}/log" style="display:grid;gap:12px"><h2 style="margin:0">Log a follow-up</h2>
         <div class="grid"><label>What happened<select name="kind">${KINDS.map(k => `<option>${k}</option>`).join('')}</select></label><label>Status<select name="status">${STATUSES.map(x => `<option ${x === nextStatus ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
         <label>Notes<textarea name="body" placeholder="Talked to the owner, wants to sell in 60 days, roof leaks…"></textarea></label>
@@ -531,9 +534,11 @@ export function adminRouter(d) {
     const { rows: acts } = await q('select * from activities where buyer_id = $1 order by created_at desc', [b.id]);
     const { rows: msgs } = phone10(b.phone).length === 10 ? await q(`select created_at, direction, sent_by, body from messages where seller_id is null and right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1 order by created_at`, [phone10(b.phone)]) : { rows: [] };
     const convo = textThread({ msgs, them: b.name || 'Investor', action: `/admin/buyer/${b.id}/text`, flash: req.query.sms, canText: smsReady() && phone10(b.phone).length === 10 && !b.opted_out, needOk: !b.sms_consent && !msgs.some(m => m.direction === 'in'), optedOut: b.opted_out, label: 'this investor' });
+    const emailsHtml = await emailCard({ buyerId: b.id });
     res.send(page(req, 'Investor', `<p class="muted" style="margin:0"><a href="/admin/buyers">← Investors</a></p><h1>${esc(b.name || b.email)}</h1>
     <div class="row" style="margin-bottom:14px">${b.phone ? `<a class="btn" href="tel:${esc(b.phone.replace(/\D/g, ''))}">Call ${esc(b.phone)}</a>` : ''}<a class="btn btn2" href="mailto:${esc(b.email)}">Email</a><a class="btn btn2" href="#texts">Text</a><span class="muted">Joined ${dt(b.created_at)}</span></div>
     ${convo}
+    ${emailsHtml}
     <form class="card" method="post" action="/admin/buyer/${b.id}" style="display:grid;gap:10px"><div class="grid"><label>Name<input name="name" value="${esc(b.name)}"></label><label>Company<input name="company" value="${esc(b.company)}"></label><label>Email<input name="email" value="${esc(b.email)}"></label><label>Phone<input name="phone" value="${esc(b.phone)}"></label><label>Strategy<select name="strategy">${STRATS.map(s => `<option ${s === b.strategy ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Max price<select name="max_price">${Object.keys(CAPS).map(s => `<option ${s === b.max_price ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
     <label>Areas<input name="areas" value="${esc(b.areas)}"></label><label>Notes (proof of funds, deals closed, how they like to be contacted)<textarea name="notes">${esc(b.notes)}</textarea></label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="opted_out" style="width:auto;min-height:0" ${b.opted_out ? 'checked' : ''}> Do not send deals</label><div><button>Save</button></div></form>

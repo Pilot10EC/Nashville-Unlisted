@@ -28,7 +28,8 @@ if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
 // which Microsoft is turning off. Set MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET and FROM_EMAIL.
 const graphReady = () => !!(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET && env.FROM_EMAIL);
 let graphToken = null;
-async function graphAuth() {
+export const graphConfigured = () => !!(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET);
+export async function graphAuth() {
   if (graphToken && graphToken.exp > Date.now() + 60e3) return graphToken.value;
   const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(env.MS_TENANT_ID)}/oauth2/v2.0/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
