@@ -5,7 +5,7 @@ import { aiReady, estimateRepairs, prepImage, writeDealSheet, readContract, mone
 import { migrateTC, tcAdmin, tcPortal, tcTick } from './tc.js';
 import { migrateMoses, mosesAdmin } from './moses.js';
 import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealth } from './auction.js';
-import { alertEmail, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
+import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
@@ -60,7 +60,8 @@ async function afterSellerSaved(s, extraLines = []) {
   await alertEmail(`New seller lead: ${s.address}`, [
     `Address: ${s.address}`, `Phone: ${s.phone || '-'}`, s.name && `Name: ${s.name}`, s.email && `Email: ${s.email}`,
     `Source: ${s.source}`, s.notes && `Notes: ${s.notes}`, ...extraLines, link && `\nOpen in admin: ${link}`,
-  ]);
+  ]).catch(e => console.error(e));
+  await alertSms([`New seller lead (${s.source})`, s.address, s.name && `Name: ${s.name}`, `Phone: ${s.phone || '-'}`, link].filter(Boolean).join('\n')).catch(e => console.error(e));
   if (s.sms_consent && s.phone) {
     const r = await sendSms(s.phone, firstText(s), s.id);
     if (r.ok) await q('update sellers set last_text_at = now() where id = $1', [s.id]);
@@ -110,7 +111,8 @@ app.post('/api/book', express.json({ limit: '50kb' }), limit('book', 6, 3600e3),
       await alertEmail(`Home visit booked: ${fmtDay(a.starts_at)} ${fmtTime(a.starts_at)} — ${address}`, [
         `A seller booked a home visit on the website.`, ``, `When: ${when}`, `Address: ${address}`, `Name: ${name}`, `Phone: ${phone}`, email && `Email: ${email}`, note && `Note: ${note}`,
         ``, `The attached invite adds it to your calendar.`, API && `Open the lead: ${API}/admin/lead/${s.id}`,
-      ], [{ filename: 'home-visit.ics', content: invite, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }]);
+      ], [{ filename: 'home-visit.ics', content: invite, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }]).catch(e => console.error(e));
+      await alertSms([`Home visit booked: ${when}`, address, `Name: ${name}`, `Phone: ${phone}`, API && `${API}/admin/lead/${s.id}`].filter(Boolean).join('\n')).catch(e => console.error(e));
       if (s.sms_consent) {
         const t = await sendSms(phone, `Hi ${name.split(' ')[0]}, this is ${CONTACT_NAME} with ${BRAND}. You're booked for a home visit at ${address} on ${when}. Need to change it? Reply here or call ${CONTACT_PHONE}. Reply STOP to opt out.`, s.id);
         if (t.ok) await q('update sellers set last_text_at = now() where id = $1', [s.id]);

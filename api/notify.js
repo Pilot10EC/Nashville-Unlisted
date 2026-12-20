@@ -71,6 +71,12 @@ export async function sendSms(to, body, sellerId = null) {
   }
 }
 
+// Team alert texts for new leads. ALERT_SMS is a comma-separated list of numbers.
+export async function alertSms(body) {
+  const nums = String(env.ALERT_SMS || '').split(',').map(x => x.trim()).filter(Boolean);
+  return Promise.all(nums.map(n => sendSms(n, body)));
+}
+
 export function twilioSignatureValid(req) {
   if (!env.TWILIO_AUTH_TOKEN) return false;
   const url = (env.PUBLIC_API_URL || `https://${req.get('host')}`) + req.originalUrl;
