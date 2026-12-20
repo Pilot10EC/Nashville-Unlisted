@@ -15,7 +15,7 @@ const LAUNCH = process.env.LAUNCH === '1';
 const WAVE = Number(process.env.WAVE || 1);
 const BASE = LAUNCH ? '' : PREVIEW;
 const OUT = path.join(__dirname, 'site', LAUNCH ? '' : PREVIEW);
-const PHONE = '(615) 998-4244', TEL = '6159984244', EMAIL = 'info@4neighborshomebuyers.com';
+const PHONE = '(615) 998-4244', TEL = '6159984244', EMAIL = 'info@4neighborshomebuyers.com', FACEBOOK = 'https://www.facebook.com/profile.php?id=61597702927307';
 const HUB = '/sell-my-house-fast/';
 const REGIONS = ['Middle Tennessee']; // seller site covers Middle Tennessee only (Dec 2026)
 const DROPPED = ['East Tennessee', 'West Tennessee']; // old county URLs redirect to the hub
@@ -31,7 +31,7 @@ const all = REGIONS.flatMap(region => COUNTIES[region].map(([name, seat, towns, 
 
 const BUSINESS = {
   '@type': 'LocalBusiness', '@id': SITE + '/#business', name: 'Four Neighbors Home Buyers',
-  url: SITE + '/', telephone: '+1-615-998-4244', email: EMAIL, logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
+  url: SITE + '/', telephone: '+1-615-998-4244', email: EMAIL, sameAs: [FACEBOOK], logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
   description: 'Local cash home buyers. We buy houses as-is in every Middle Tennessee county, with no fees or commissions and the offer math shown in writing.',
   areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' },
   founder: ['Jacob Myatt', 'Ryan Craig'].map(n => ({ '@type': 'Person', name: n })),
@@ -97,7 +97,7 @@ ${schema.map(ld).join('\n')}
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
 ${body}
-<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
 ${FORM_JS}
 </body>
 </html>
