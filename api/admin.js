@@ -404,11 +404,12 @@ export function adminRouter(d) {
 
   // ---------- Deals ----------
   r.get('/deals', async (req, res) => {
-    const { rows } = await q(`select d.*, a.id auction_id, a.status auction_status from deals d
+    const { rows } = await q(`select d.*, a.id auction_id, a.status auction_status, m.name poster_name from deals d
+      left join members m on m.id = d.member_id
       left join lateral (select id, status from auctions where deal_id = d.id and status not in ('ended','canceled') order by id desc limit 1) a on true
       order by d.created_at desc`).catch(() => q('select * from deals order by created_at desc'));
     res.send(page(req, 'Deals', `<h1>Deals <a class="btn sm" href="/admin/deals/new">+ New deal</a></h1><div class="scroll"><table><tr><th>Created</th><th>Deal</th><th>Price</th><th>Status</th><th>Sent</th><th>Auction</th></tr>
-    ${rows.map(x => `<tr><td>${day(x.created_at)}</td><td><a href="/admin/deal/${x.id}">${esc(x.sheet?.headline || x.address)}</a><br><span class="muted">${esc(x.address)}</span></td><td>${$(x.facts.price)}</td><td>${x.published ? '<span class="pill on">published</span>' : '<span class="pill">draft</span>'}</td><td>${x.sent_at ? `${dt(x.sent_at)} to ${x.sent_count}` : ''}</td><td>${x.auction_id ? `<a href="/admin/auction/${x.auction_id}"><span class="pill ${x.auction_status === 'live' ? 'late' : 'due'}">${esc(x.auction_status)}</span></a>` : `<a class="btn btn2 sm" href="/admin/auctions/new?deal=${x.id}">Move to auction</a>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No deals yet.</td></tr>'}</table></div>`, 'deals'));
+    ${rows.map(x => `<tr><td>${day(x.created_at)}</td><td><a href="/admin/deal/${x.id}">${esc(x.sheet?.headline || x.address)}</a><br><span class="muted">${esc(x.address)}</span></td><td>${$(x.facts.price)}</td><td>${x.published ? '<span class="pill on">published</span>' : x.member_id && x.status === 'pending' ? '<span class="pill due">needs review</span>' : x.member_id ? `<span class="pill">${esc(x.status || 'draft')}</span>` : '<span class="pill">draft</span>'}${x.member_id ? `<br><span class="muted">Posted by ${esc(x.poster_name || 'member')}</span>` : ''}</td><td>${x.sent_at ? `${dt(x.sent_at)} to ${x.sent_count}` : ''}</td><td>${x.auction_id ? `<a href="/admin/auction/${x.auction_id}"><span class="pill ${x.auction_status === 'live' ? 'late' : 'due'}">${esc(x.auction_status)}</span></a>` : `<a class="btn btn2 sm" href="/admin/auctions/new?deal=${x.id}">Move to auction</a>`}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No deals yet.</td></tr>'}</table></div>`, 'deals'));
   });
   const factFields = [['address', 'Street address (kept private)'], ['city', 'City or area (shown)'], ['beds', 'Beds'], ['baths', 'Baths'], ['sqft', 'Sq ft'], ['year', 'Year built'], ['price', 'Asking price'], ['arv', 'ARV'], ['repairs', 'Repair estimate'], ['rent', 'Rent estimate'], ['access', 'Showing / access info']];
   r.get('/deals/new', (req, res) => {
@@ -448,13 +449,19 @@ export function adminRouter(d) {
     });
   }
   r.get('/deal/:id', async (req, res) => {
-    const { rows: [x] } = await q('select * from deals where id = $1', [+req.params.id || 0]);
+    const { rows: [x] } = await q(`select d.*, m.name poster_name, m.company poster_company, m.phone poster_phone, m.email poster_email, m.blocked poster_blocked, m.created_at poster_since,
+      (select count(*)::int from deals d2 where d2.member_id = d.member_id) poster_posts from deals d left join members m on m.id = d.member_id where d.id = $1`, [+req.params.id || 0]);
     if (!x) return res.sendStatus(404);
     const { rows: photos } = await q('select id from deal_photos where deal_id = $1 order by id', [x.id]);
     const s = x.sheet || {}, m = await matches(x);
     const smsN = m.filter(b => b.sms_consent && b.phone).length;
     res.send(page(req, 'Deal', `<p class="muted" style="margin:0"><a href="/admin/deals">← Deals</a></p><h1>${esc(s.headline || x.address)}</h1>
     <div class="row" style="margin-bottom:12px">${x.published ? `<span class="pill on">Published</span> <a href="${API}/deal/${x.id}" target="_blank">View public page</a>` : '<span class="pill">Draft — not public yet</span>'}</div>
+    ${x.member_id ? `<div class="card" style="border-left:5px solid ${x.status === 'pending' ? '#f2b705' : x.published ? '#2e7d32' : '#9aa5a7'}"><h2 style="margin-top:0">Member deal · ${esc(x.status || 'pending')}</h2>
+      <p>Posted by <b>${esc(x.poster_name)}</b>${x.poster_company ? ` (${esc(x.poster_company)})` : ''} · <a href="tel:${esc(String(x.poster_phone || '').replace(/\D/g, ''))}">${esc(x.poster_phone)}</a> · <a href="mailto:${esc(x.poster_email)}">${esc(x.poster_email)}</a><br><span class="muted">Member since ${day(x.poster_since)} · ${x.poster_posts} deal${x.poster_posts === 1 ? '' : 's'} posted${x.poster_blocked ? ' · <b>blocked</b>' : ''}</span></p>
+      <p class="muted">Full address: <b>${esc(x.address)}, ${esc(x.city)}, ${esc(x.state || 'TN')} ${esc(x.zip || '')}</b>. Buyers contact the poster directly. Check the sheet below, then approve.</p>
+      <form method="post" action="/admin/deal/${x.id}/review" style="display:grid;gap:10px"><label>Note to the poster (shown on their My deals page; required to reject)<input name="note" value="${esc(x.review_note)}"></label>
+        <div class="row"><button name="decision" value="approve">Approve and publish</button><button class="btn2" name="decision" value="reject">Reject</button>${x.poster_blocked ? '' : `<button class="btn2" name="decision" value="block" onclick="return confirm('Block this member from posting and take down all their deals?')">Block member</button>`}</div></form></div>` : ''}
     <form class="card" method="post" action="/admin/deal/${x.id}">
       <label>Headline<input name="headline" value="${esc(s.headline)}"></label>
       <label style="margin-top:10px">Summary<textarea name="summary">${esc(s.summary)}</textarea></label>
@@ -489,7 +496,22 @@ export function adminRouter(d) {
     const ideal = [].concat(b.ideal_for || []).filter(t => STRATS.includes(t));
     const sheet = { headline: String(b.headline || '').slice(0, 200), summary: String(b.summary || '').slice(0, 2000), highlights: lines(b.highlights), repair_scope: lines(b.repair_scope), ideal_for: ideal, sms_text: String(b.sms_text || '').slice(0, 280) };
     const facts = { ...x.facts }; for (const [k] of factFields) if (!['address', 'city'].includes(k)) facts[k] = String(b[`f_${k}`] || '').replace(/[$,]/g, '').trim();
-    await q('update deals set sheet = $1, facts = $2, city = $3, published = $4 where id = $5', [sheet, facts, String(b.f_city || '').slice(0, 80), b.published === 'on', id]);
+    await q(`update deals set sheet = $1, facts = $2, city = $3, published = $4,
+      status = case when member_id is null then status when $4 then 'approved' when status = 'approved' then 'withdrawn' else status end where id = $5`, [sheet, facts, String(b.f_city || '').slice(0, 80), b.published === 'on', id]);
+    res.redirect(`/admin/deal/${id}`);
+  });
+  r.post('/deal/:id/review', async (req, res) => {
+    const id = +req.params.id || 0, b = req.body, note = String(b.note || '').trim().slice(0, 500);
+    const { rows: [x] } = await q('select id, member_id from deals where id = $1', [id]);
+    if (!x?.member_id) return res.redirect(`/admin/deal/${id}`);
+    if (b.decision === 'approve') await q(`update deals set status = 'approved', published = true, review_note = nullif($2, '') where id = $1`, [id, note]);
+    else if (b.decision === 'reject') {
+      if (!note) return res.redirect(`/admin/deal/${id}`);
+      await q(`update deals set status = 'rejected', published = false, review_note = $2 where id = $1`, [id, note]);
+    } else if (b.decision === 'block') {
+      await q('update members set blocked = true where id = $1', [x.member_id]);
+      await q(`update deals set status = 'rejected', published = false, review_note = coalesce(nullif($2, ''), review_note) where member_id = $1 and status in ('pending','approved')`, [x.member_id, note]);
+    }
     res.redirect(`/admin/deal/${id}`);
   });
   r.post('/deal/:id/regenerate', async (req, res) => {

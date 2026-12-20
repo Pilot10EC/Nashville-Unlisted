@@ -4,6 +4,7 @@ import { q, migrate } from './db.js';
 import { aiReady, estimateRepairs, prepImage, writeDealSheet, readContract, money } from './ai.js';
 import { migrateTC, tcAdmin, tcPortal, tcTick } from './tc.js';
 import { migrateMoses, mosesAdmin } from './moses.js';
+import { migrateMembers, membersRouter } from './members.js';
 import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealth } from './auction.js';
 import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
@@ -189,7 +190,7 @@ app.post('/api/buyers', express.json({ limit: '50kb' }), limit('buyer', 10, 3600
 });
 
 // ---- public deals ----
-const dealCard = d => ({ id: d.id, city: d.city, headline: d.sheet?.headline || d.address, price: d.facts.price, arv: d.facts.arv, repairs: d.facts.repairs, beds: d.facts.beds, baths: d.facts.baths, sqft: d.facts.sqft, photos: d.photo_count, url: `${API}/deal/${d.id}` });
+const dealCard = d => ({ id: d.id, city: d.city, headline: d.sheet?.headline || d.address, price: d.facts.price, arv: d.facts.arv, repairs: d.facts.repairs, beds: d.facts.beds, baths: d.facts.baths, sqft: d.facts.sqft, photos: d.photo_count, member: !!d.member_id, url: `${API}/deal/${d.id}` });
 app.get('/api/deals', async (req, res) => {
   const { rows } = await q(`select d.*, (select count(*)::int from deal_photos p where p.deal_id = d.id) photo_count from deals d where published order by created_at desc limit 12`);
   res.set('Cache-Control', 'public, max-age=120').json(rows.map(dealCard));
@@ -200,7 +201,7 @@ app.get('/deal-photo/:id', async (req, res) => {
   res.set('Content-Type', p.mime).set('Cache-Control', 'public, max-age=86400').send(p.data);
 });
 app.get('/deal/:id', async (req, res) => {
-  const { rows: [d] } = await q('select * from deals where id = $1 and published', [+req.params.id || 0]);
+  const { rows: [d] } = await q(`select d.*, m.name poster_name, m.company poster_company, m.phone poster_phone, m.email poster_email from deals d left join members m on m.id = d.member_id where d.id = $1 and d.published`, [+req.params.id || 0]);
   if (!d) return res.status(404).send(page('Deal not found', `<h1>That deal isn't available</h1><p>It may be under contract. <a href="${DEALS}/#join">Join the buyers list</a> to see new deals first.</p>`));
   const { rows: photos } = await q('select id from deal_photos where deal_id = $1 order by id', [d.id]);
   const { rows: [au] } = await q(`select id, status, starts_at from auctions where deal_id = $1 and published and status in ('scheduled','live') order by starts_at limit 1`, [d.id]);
@@ -221,8 +222,10 @@ export function dealHtml(d, photos) {
   ${s.repair_scope?.length ? `<h2>Repair scope</h2><ul>${s.repair_scope.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
   ${s.ideal_for?.length ? `<p><b>Good fit for:</b> ${s.ideal_for.map(esc).join(', ')}</p>` : ''}
   ${f.access ? `<p><b>Showings:</b> ${esc(f.access)}</p>` : ''}
-  <div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers. Not on the list yet? <a href="${DEALS}/#join">Join here</a>.</div>
-  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${INVESTOR_BRAND} is the investor brand of ${BRAND}, a real estate investor, not a licensed broker. Unless stated otherwise, this deal is offered as an assignment of ${BRAND}'s equitable interest in a purchase contract; ${BRAND} holds contract rights, not title to the property.</p>`;
+  ${d.member_id ? `<div class="cta"><b>Interested?</b> This deal was posted by ${esc(d.poster_name || 'a member')}${d.poster_company ? ` of ${esc(d.poster_company)}` : ''}. Contact them directly: ${d.poster_phone ? `call or text <a href="tel:${esc(String(d.poster_phone).replace(/\D/g, ''))}">${esc(d.poster_phone)}</a>` : ''}${d.poster_phone && d.poster_email ? ' or ' : ''}${d.poster_email ? `email <a href="mailto:${esc(d.poster_email)}">${esc(d.poster_email)}</a>` : ''}. Not on the buyers list yet? <a href="${DEALS}/#join">Join here</a>.</div>
+  <p class="fine">Figures are estimates from the poster; buyers should verify all information, including ARV, repairs, rents and the poster's contract rights, before contracting. This deal was posted by an independent member of ${INVESTOR_BRAND}. ${BRAND} does not hold a contract on this property, has not verified the information and is not a party to any transaction between the poster and a buyer. Have a Tennessee deal of your own? <a href="${API}/post">Post it free</a>.</p>`
+  : `<div class="cta"><b>Interested?</b> Call or text ${esc(CONTACT_NAME)} at <a href="tel:${CONTACT_PHONE.replace(/\D/g, '')}">${esc(CONTACT_PHONE)}</a>. Proof of funds required. Address and access details shared with qualified buyers. Not on the list yet? <a href="${DEALS}/#join">Join here</a>.</div>
+  <p class="fine">Figures are estimates provided for convenience; buyers should verify all information, including ARV, repairs and rents, before contracting. ${INVESTOR_BRAND} is the investor brand of ${BRAND}, a real estate investor, not a licensed broker. Unless stated otherwise, this deal is offered as an assignment of ${BRAND}'s equitable interest in a purchase contract; ${BRAND} holds contract rights, not title to the property.</p>`}`;
 }
 
 export function page(title, body) {
@@ -273,10 +276,11 @@ const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 
 app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
   extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin()] }));
 app.use('/tc', tcPortal(docUpload));
+app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiReady }));
 app.get('/', (req, res) => res.redirect(SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateAuctions).then(() => {
+migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateAuctions).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
