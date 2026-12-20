@@ -63,6 +63,8 @@ projects:
                 sync: false
               - key: ALERT_SMS
                 value: "+16159984244"
+              - key: BUYER_ALERT_SMS
+                value: "+16156932868"
               - key: SMTP_HOST
                 sync: false
               - key: SMTP_PORT

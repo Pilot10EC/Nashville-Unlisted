@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import { q, pool } from './db.js';
 import { esc } from './admin.js';
-import { API, DEALS, BRAND, INVESTOR_BRAND, CONTACT_NAME, CONTACT_PHONE, alertEmail, sendEmail, sendSms, normalizePhone, smsReady, emailReady } from './notify.js';
+import { API, DEALS, BRAND, INVESTOR_BRAND, CONTACT_NAME, CONTACT_PHONE, alertEmail, alertSms, sendEmail, sendSms, normalizePhone, smsReady, emailReady } from './notify.js';
 
 const env = process.env;
 const TZ = 'America/Chicago';
@@ -290,8 +290,9 @@ export function auctionPublic(app, { page, dealHtml }) {
       let p; try { ({ rows: [p] } = await reg()); } catch (e) { if (e.code !== '23505') throw e; ({ rows: [p] } = await reg()); }
       if (p.blocked) return res.status(403).json({ error: `Bidding is not available for this account. Call ${CONTACT_NAME} at ${CONTACT_PHONE}.` });
       // also add them to the buyers list
-      await q(`insert into buyers (name, company, email, phone, sms_consent, notes) values ($1,$2,$3,$4,$5,$6) on conflict (lower(email)) do nothing`,
-        [name, clean(b.company, 100), email, phone, b.sms_consent === true, `Registered to bid on auction #${id}`]).catch(() => {});
+      const nb = await q(`insert into buyers (name, company, email, phone, sms_consent, notes) values ($1,$2,$3,$4,$5,$6) on conflict (lower(email)) do nothing returning id`,
+        [name, clean(b.company, 100), email, phone, b.sms_consent === true, `Registered to bid on auction #${id}`]).catch(() => null);
+      if (nb?.rows?.length) alertSms([`New investor sign-up (auction bidder, ${INVESTOR_BRAND})`, name, clean(b.company, 100), `Email: ${email}`, `Phone: ${phone}`, `Auction: ${a.title || '#' + id}`].filter(Boolean).join('\n'), process.env.BUYER_ALERT_SMS).catch(e => console.error(e));
       res.json({ ok: true, paddle: p.paddle, token: bidderToken(id, p.id) });
       broadcast(id).catch(() => {});
     } catch (e) { console.error('auction register', e); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }

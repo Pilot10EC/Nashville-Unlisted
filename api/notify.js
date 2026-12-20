@@ -72,8 +72,8 @@ export async function sendSms(to, body, sellerId = null) {
 }
 
 // Team alert texts for new leads. ALERT_SMS is a comma-separated list of numbers.
-export async function alertSms(body) {
-  const nums = String(env.ALERT_SMS || '').split(',').map(x => x.trim()).filter(Boolean);
+export async function alertSms(body, list = env.ALERT_SMS) {
+  const nums = String(list || '').split(',').map(x => x.trim()).filter(Boolean);
   return Promise.all(nums.map(n => sendSms(n, body)));
 }
 

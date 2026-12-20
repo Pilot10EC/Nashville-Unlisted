@@ -183,6 +183,7 @@ app.post('/api/buyers', express.json({ limit: '50kb' }), limit('buyer', 10, 3600
       [clean(b.name, 100), clean(b.company, 100), email, phone, clean(b.strategy, 60), clean(b.maxPrice, 40), clean(b.areas, 300), yes(b.sms_consent)]);
     res.json({ ok: true });
     alertEmail(`New buyer: ${r.name || r.email}`, [`Name: ${r.name}`, r.company && `Company: ${r.company}`, `Email: ${r.email}`, `Phone: ${r.phone || '-'}`, `Strategy: ${r.strategy}`, `Max price: ${r.max_price}`, `Areas: ${r.areas || 'any'}`]).catch(() => {});
+    alertSms([`New investor sign-up (${INVESTOR_BRAND})`, r.name, r.company, `Email: ${r.email}`, `Phone: ${r.phone || '-'}`, r.strategy && `Strategy: ${r.strategy}`, r.max_price && `Max price: ${r.max_price}`, `Areas: ${r.areas || 'any'}`].filter(Boolean).join('\n'), process.env.BUYER_ALERT_SMS).catch(e => console.error(e));
     if (r.sms_consent && r.phone) sendSms(r.phone, `You're on the ${INVESTOR_BRAND} buyers list. We'll text off-market deals that fit ${r.areas || 'Middle Tennessee'}${r.max_price ? ` up to ${r.max_price}` : ''}. Reply STOP to opt out.`).catch(() => {});
   } catch (e) { console.error(e); res.status(500).json({ error: 'Something went wrong. Please try again.' }); }
 });
