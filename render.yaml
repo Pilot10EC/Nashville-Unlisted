@@ -42,6 +42,9 @@ projects:
             buildCommand: npm ci --omit=dev
             startCommand: node server.js
             healthCheckPath: /health
+            domains:
+              # Team login for Boaz: boaz.4neighborshomebuyers.com
+              - boaz.4neighborshomebuyers.com
             envVars:
               - key: DATABASE_URL
                 fromDatabase:

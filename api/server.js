@@ -296,7 +296,8 @@ app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsR
   extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin()] }));
 app.use('/tc', tcPortal(docUpload));
 app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiReady }));
-app.get('/', (req, res) => res.redirect(SITE));
+// boaz.<domain> is the team's login address: send it straight to Boaz.
+app.get('/', (req, res) => res.redirect(/^boaz\./i.test(req.hostname) ? '/admin' : SITE));
 
 const port = process.env.PORT || 10000;
 migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateAuctions).then(() => {
