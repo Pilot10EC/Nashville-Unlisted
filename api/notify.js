@@ -32,7 +32,7 @@ export const graphConfigured = () => !!(env.MS_TENANT_ID && env.MS_CLIENT_ID && 
 export async function graphAuth() {
   if (graphToken && graphToken.exp > Date.now() + 60e3) return graphToken.value;
   const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(env.MS_TENANT_ID)}/oauth2/v2.0/token`, {
-    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    method: 'POST', signal: AbortSignal.timeout(30e3), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: env.MS_CLIENT_ID, client_secret: env.MS_CLIENT_SECRET, scope: 'https://graph.microsoft.com/.default', grant_type: 'client_credentials' }),
   });
   const j = await r.json().catch(() => ({}));

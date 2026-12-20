@@ -66,7 +66,7 @@ async function pull(mailbox, folder) {
   });
   let newest = since, saved = 0;
   for (let pages = 0; url && pages < 10; pages++) {
-    const r = await fetch(url, { headers: { Authorization: `Bearer ${await graphAuth()}`, Prefer: 'outlook.body-content-type="text"' } });
+    const r = await fetch(url, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${await graphAuth()}`, Prefer: 'outlook.body-content-type="text"' } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(r.status === 403 ? `Microsoft says Boaz isn't allowed to read ${mailbox}. Add the Mail.Read application permission to the Microsoft app and grant admin consent.` : r.status === 404 ? `Mailbox ${mailbox} wasn't found in this Microsoft 365 account.` : `Reading ${mailbox} failed: ${j.error?.message || r.status}`);
     for (const m of j.value || []) {
@@ -77,7 +77,7 @@ async function pull(mailbox, folder) {
       const who = await match(direction === 'in' ? [from] : to);
       let attachments = null;
       if (m.hasAttachments) {
-        const a = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/messages/${encodeURIComponent(m.id)}/attachments?$select=name,size`, { headers: { Authorization: `Bearer ${await graphAuth()}` } }).then(x => x.json()).catch(() => ({}));
+        const a = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(mailbox)}/messages/${encodeURIComponent(m.id)}/attachments?$select=name,size`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${await graphAuth()}` } }).then(x => x.json()).catch(() => ({}));
         attachments = (a.value || []).map(x => x.name).filter(Boolean).join(', ') || null;
       }
       const { rowCount } = await q(`insert into emails (sent_at, mailbox, graph_id, direction, from_email, from_name, to_emails, subject, body, attachments, seller_id, buyer_id)
@@ -100,14 +100,17 @@ let running = false;
 export async function emailTick() {
   if (running || !graphConfigured()) return;
   running = true;
+  if (!status.lastRun) console.log(`[email] checking ${mailboxes().join(', ')} every 2 minutes`);
   try {
     let n = 0;
     for (const mb of mailboxes()) for (const f of ['inbox', 'sentitems']) n += await pull(mb, f);
     await relinkAll();
     status.saved += n; status.error = null;
-    if (n) console.log(`[email] saved ${n} email(s)`);
+    if (n || !status.ok) console.log(`[email] OK, saved ${n} new email(s)`);
+    status.ok = true;
   } catch (e) {
-    if (status.error !== e.message) console.error('[email]', e.message);
+    if (status.error !== e.message) console.error('[email] ERROR', e.message);
+    status.ok = false;
     status.error = e.message;
   } finally { status.lastRun = new Date(); running = false; }
 }
