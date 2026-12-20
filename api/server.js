@@ -55,6 +55,14 @@ const FOLLOWUPS = [
   { afterH: 168, text: s => `Last note from me about ${s.address}. If you ever want a no-obligation cash offer, reply here or call ${CONTACT_NAME} at ${CONTACT_PHONE}. Reply STOP to opt out.` },
 ];
 
+// Quick read on whether a home-visit request is worth the drive.
+function visitFit(qz = {}) {
+  const t = String(qz.timeline || ''), o = String(qz.owner || '');
+  if (/just curious|not sure/i.test(t) || /not the owner|other/i.test(o)) return 'LOW (curious / not the decision maker)';
+  if (/asap|30 days|1.?3 months/i.test(t) && /on the title|heir|family/i.test(o)) return 'HIGH';
+  return 'MEDIUM';
+}
+
 async function afterSellerSaved(s, extraLines = []) {
   await logActivity({ sellerId: s.id, kind: 'Lead came in', body: [`From the ${s.source}`, ...extraLines].join('\n') });
   const link = API ? `${API}/admin/lead/${s.id}` : '';
@@ -62,7 +70,8 @@ async function afterSellerSaved(s, extraLines = []) {
     `Address: ${s.address}`, `Phone: ${s.phone || '-'}`, s.name && `Name: ${s.name}`, s.email && `Email: ${s.email}`,
     `Source: ${s.source}`, s.notes && `Notes: ${s.notes}`, ...extraLines, link && `\nOpen in admin: ${link}`,
   ]).catch(e => console.error(e));
-  await alertSms([`New seller lead (${s.source})`, s.address, s.name && `Name: ${s.name}`, `Phone: ${s.phone || '-'}`, link].filter(Boolean).join('\n')).catch(e => console.error(e));
+  await alertSms([s.source === 'home visit request' ? 'Home visit request: call to qualify, then schedule in Boaz' : `New seller lead (${s.source})`, s.address, s.name && `Name: ${s.name}`, `Phone: ${s.phone || '-'}`,
+    s.source === 'home visit request' && String(s.notes || '').split('\n').slice(0, 7).join('\n'), link].filter(Boolean).join('\n')).catch(e => console.error(e));
   if (s.sms_consent && s.phone) {
     const r = await sendSms(s.phone, firstText(s), s.id);
     if (r.ok) await q('update sellers set last_text_at = now() where id = $1', [s.id]);
@@ -74,9 +83,18 @@ app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10,
     const b = req.body || {};
     const address = clean(b.address, 200), phone = clean(b.phone, 40);
     if (!address || !normalizePhone(phone)) return res.status(400).json({ error: 'Please enter the property address and a valid phone number.' });
+    let source = 'website form', notes = clean(b.notes, 2000);
+    if (b.qualify && typeof b.qualify === 'object') {
+      const v = k => clean(b.qualify[k], 200);
+      const fit = visitFit(b.qualify);
+      source = 'home visit request';
+      notes = [`HOME VISIT REQUEST · Fit: ${fit}`, `Owner: ${v('owner') || '-'}`, `Timeline: ${v('timeline') || '-'}`, `Why selling: ${v('reason') || '-'}`, `Condition: ${v('condition') || '-'}`,
+        v('occupancy') && `Occupancy: ${v('occupancy')}`, v('price') && `Hoping to get: ${v('price')}`, `Best time to call: ${v('call_time') || '-'}`, clean(b.notes, 1000) && `Note: ${clean(b.notes, 1000)}`].filter(Boolean).join('\n');
+    }
+    if (source === 'home visit request' && !clean(b.name, 100)) return res.status(400).json({ error: 'Please enter your name.' });
     const { rows: [s] } = await q(
-      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at) values ('website form',$1,$2,$3,$4,$5,$6, now()) returning *`,
-      [address, phone, clean(b.name, 100), clean(b.email, 200), clean(b.notes, 2000), yes(b.sms_consent)]);
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at) values ($7,$1,$2,$3,$4,$5,$6, now()) returning *`,
+      [address, phone, clean(b.name, 100), clean(b.email, 200), notes, yes(b.sms_consent), source]);
     res.json({ ok: true, id: s.id, texted: s.sms_consent && smsReady() });
     afterSellerSaved(s).catch(e => console.error(e));
   } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }

@@ -1,8 +1,8 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import { q } from './db.js';
-import { API, BRAND, INVESTOR_BRAND, alertSms, sendEmail } from './notify.js';
-import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen } from './schedule.js';
+import { API, BRAND, INVESTOR_BRAND, SITE, CONTACT_NAME, CONTACT_PHONE, alertSms, alertEmail, sendEmail, sendSms } from './notify.js';
+import { getSchedule, saveSchedule, DAYS, fmtDay, fmtTime, fmtWhen, book, ics, central } from './schedule.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = n => (n || n === 0) && !isNaN(+n) && String(n).trim() !== '' ? '$' + Math.round(+n).toLocaleString('en-US') : (n || '');
@@ -213,9 +213,9 @@ export function adminRouter(d) {
     const today = new Date().toISOString().slice(0, 10);
     const blocked = sc.blocked.filter(d => d >= today).sort();
     res.send(page(req, 'Home visits', `<h1>Home visits</h1>
-    <p class="muted">Sellers book these on the website. Each booking emails you a calendar invite, texts the seller a confirmation, and texts a reminder the day before.</p>
+    <p class="muted">Sellers request a visit on the website and answer a few screening questions. After you call and qualify them, schedule the visit from their lead page. The seller gets a confirmation text (if they opted in), an email invite (if they gave an email), and a reminder text the day before.</p>
     <div class="card"><h2 style="margin-top:0">Booked visits (${visits.length})</h2>${visits.length ? visitTable(visits) : '<p class="muted">No visits booked yet.</p>'}</div>
-    <form class="card" method="post" action="/admin/visits/settings" style="display:grid;gap:14px"><h2 style="margin:0">When sellers can book</h2>
+    <form class="card" method="post" action="/admin/visits/settings" style="display:grid;gap:14px"><h2 style="margin:0">Visit hours (not used right now)</h2><p class="muted" style="margin:0">Online self-booking is turned off on the website. Sellers request a visit instead and you schedule it from their lead page.</p>
       <div class="scroll"><table><tr><th>Day</th><th>From</th><th>Until</th></tr>${dayRows}</table></div>
       <div class="grid">
         <label>Visit length (incl. drive time)${sel('slotMin', [[30, '30 minutes'], [45, '45 minutes'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours']], sc.slotMin)}</label>
@@ -293,6 +293,15 @@ export function adminRouter(d) {
     res.send(page(req, 'Lead', `<p class="muted" style="margin:0"><a href="/admin/leads">← All leads</a></p><h1 style="margin-bottom:6px">${esc(s.address)}</h1>
     <div class="row" style="margin-bottom:14px"><span class="pill">${esc(s.status)}</span>${fuBadge(s)}<span class="muted">${esc(s.source)} · came in ${dt(s.created_at)}${s.assigned_to ? ` · ${esc(s.assigned_to)}` : ''}</span>${s.opted_out ? '<span class="pill off">Opted out of texts</span>' : ''}</div>
     ${lv.map(v => `<div class="card row" style="border-left:5px solid #f2b705;justify-content:space-between"><div><b>Home visit booked:</b> ${fmtWhen(v.starts_at)}</div><form method="post" action="/admin/visit/${v.id}/cancel" onsubmit="return confirm('Cancel this visit? Call the seller to let them know.')"><button class="btn2 sm">Cancel visit</button></form></div>`).join('')}
+    ${req.query.visit ? `<p class="card" style="border-left:5px solid ${req.query.visit === 'ok' ? '#2e7d32' : '#c62828'}">${req.query.visit === 'ok' ? 'Home visit scheduled. The seller was sent their confirmation.' : `Visit not scheduled: ${esc(req.query.visit)}`}</p>` : ''}
+    ${lv.length ? '' : `<details class="card" ${s.source === 'home visit request' ? 'open' : ''}><summary style="cursor:pointer;font-weight:800;font-size:18px">Schedule a home visit</summary>
+      <p class="muted">Call the seller first. Once they qualify and you agree on a time, set it here. ${s.sms_consent && !s.opted_out ? 'They get a confirmation text now and a reminder the day before.' : 'They did not opt in to texts, so tell them the time on the call.'}${s.email ? ' They also get an email with a calendar invite.' : ''}</p>
+      <form method="post" action="/admin/lead/${id}/visit" class="grid" style="align-items:end">
+        <label>Day<input type="date" name="date" required min="${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' })}"></label>
+        <label>Time<input type="time" name="time" required step="900" value="10:00"></label>
+        <label>Length<select name="minutes"><option value="30">30 min</option><option value="45">45 min</option><option value="60" selected>1 hour</option><option value="90">1.5 hours</option></select></label>
+        <div><button>Schedule visit</button></div>
+      </form></details>`}
     ${digits ? `<div class="row" style="margin-bottom:16px"><a class="btn" href="tel:${digits}">Call ${esc(s.phone)}</a><a class="btn btn2" href="sms:${digits}">Text</a>${s.email ? `<a class="btn btn2" href="mailto:${esc(s.email)}">Email</a>` : ''}<a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a>${teamBtn(id)}</div>` : `<div class="row" style="margin-bottom:16px"><a class="btn btn2" href="/admin/tc/new?lead=${id}">Start transaction</a>${teamBtn(id)}</div>`}
     ${req.query.texted ? `<p class="card" style="border-left:5px solid ${req.query.texted === 'ok' ? '#2e7d32' : '#c62828'}">${req.query.texted === 'ok' ? 'Lead texted to the team.' : `Text not sent: ${esc(req.query.texted)}`}</p>` : ''}
     <div class="two"><div>
@@ -313,6 +322,36 @@ export function adminRouter(d) {
       ${e ? `<div class="card"><h2 style="margin-top:0">AI repair estimate: ${$(e.total_low)} – ${$(e.total_high)}</h2><p class="muted">${esc(e.overall_condition)} · ${esc(e.confidence)} confidence</p><p>${esc(e.summary)}</p><div class="scroll"><table>${(e.items || []).map(i => `<tr><td><b>${esc(i.area)}</b><br><span class="muted">${esc(i.finding)}</span></td><td>${esc(i.work)}</td><td style="white-space:nowrap">${$(i.low)}–${$(i.high)}</td></tr>`).join('')}</table></div>${e.not_visible?.length ? `<p class="muted"><b>Not visible:</b> ${e.not_visible.map(esc).join('; ')}</p>` : ''}</div>` : ''}
       ${photos.length ? `<div class="card"><h2 style="margin-top:0">Photos</h2><div class="gal">${photos.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" alt="Seller photo"></a>`).join('')}</div></div>` : ''}
     </div></div>`, 'leads'));
+  });
+  r.post('/lead/:id/visit', async (req, res) => {
+    const id = +req.params.id || 0, b = req.body;
+    const { rows: [s] } = await q('select * from sellers where id = $1', [id]);
+    if (!s) return res.sendStatus(404);
+    const back = m => res.redirect(`/admin/lead/${id}?visit=${encodeURIComponent(m)}`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || !/^\d{2}:\d{2}$/.test(b.time || '')) return back('Pick a day and time.');
+    const start = central(b.date, b.time);
+    if (start < new Date()) return back('That time has already passed.');
+    const minutes = [30, 45, 60, 90].includes(+b.minutes) ? +b.minutes : 60;
+    const r2 = await book({ sellerId: id, start, minutes, force: true });
+    if (r2.error) return back(r2.error);
+    const a = r2.appointment, when = fmtWhen(a.starts_at), first = String(s.name || '').split(' ')[0] || 'there';
+    await q(`update sellers set status = 'walkthrough set', next_followup_at = $2, assigned_to = coalesce(assigned_to, $3) where id = $1`, [id, a.starts_at, req.user.name]);
+    await logActivity({ sellerId: id, user: req.user.name, kind: 'Home visit booked', body: `Scheduled by ${req.user.name} for ${when}` });
+    const sellerInvite = ics({ id: a.id, start: a.starts_at, end: a.ends_at, summary: `Home visit with ${BRAND}`, location: s.address,
+      description: `${CONTACT_NAME} with ${BRAND} will meet you at ${s.address}. Need to change the time? Call or text ${CONTACT_PHONE}.` });
+    const teamInvite = ics({ id: a.id, start: a.starts_at, end: a.ends_at, summary: `Home visit: ${s.address}`, location: s.address,
+      description: [`Seller: ${s.name || ''}`, `Phone: ${s.phone || ''}`, s.notes && `\n${s.notes}`, API && `\nLead: ${API}/admin/lead/${id}`].filter(Boolean).join('\n') });
+    const cal = c => [{ filename: 'home-visit.ics', content: c, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }];
+    (async () => {
+      if (s.sms_consent && !s.opted_out && s.phone) {
+        const t = await sendSms(s.phone, `Hi ${first}, this is ${CONTACT_NAME} with ${BRAND}. You're set for a home visit at ${s.address} on ${when}. Need to change it? Reply here or call ${CONTACT_PHONE}. Reply STOP to opt out.`, id);
+        if (t.ok) await q('update sellers set last_text_at = now() where id = $1', [id]);
+      }
+      if (s.email) await sendEmail({ to: s.email, subject: `Your home visit with ${BRAND}: ${when}`,
+        text: `Hi ${first},\n\nThanks for talking with us. You're all set:\n\n${when}\n${s.address}\n\nWe'll sit down with you for about 30 to 45 minutes, look at the house together and talk through your options. Family is welcome to join. There's no cost and no obligation.\n\nNeed to change the time? Call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.\n\n${BRAND}\n${SITE}`, attachments: cal(sellerInvite) });
+      await alertEmail(`Home visit scheduled: ${fmtDay(a.starts_at)} ${fmtTime(a.starts_at)} — ${s.address}`, [`${req.user.name} scheduled a home visit.`, ``, `When: ${when}`, `Address: ${s.address}`, `Seller: ${s.name || ''}`, `Phone: ${s.phone || ''}`, ``, `The attached invite adds it to your calendar.`, API && `Open the lead: ${API}/admin/lead/${id}`], cal(teamInvite));
+    })().catch(e => console.error('visit notify', e));
+    back('ok');
   });
   r.post('/lead/:id/text-team', async (req, res) => {
     const id = +req.params.id || 0;

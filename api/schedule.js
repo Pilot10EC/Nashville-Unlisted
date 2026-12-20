@@ -81,12 +81,15 @@ export async function openSlots(now = new Date()) {
 }
 
 // Book one slot. Returns { appointment } or { error, taken }.
-export async function book({ sellerId, start }) {
+export async function book({ sellerId, start, minutes, force = false }) {
   const t = new Date(start);
   if (isNaN(t)) return { error: 'Please pick a time.' };
-  const { days, slotMin } = await openSlots();
-  const ok = days.some(d => d.times.some(x => x.start === t.toISOString()));
-  if (!ok) return { error: 'That time was just taken. Please pick another.', taken: true };
+  const { days, slotMin: openMin } = await openSlots();
+  const slotMin = minutes || openMin;
+  if (!force) {
+    const ok = days.some(d => d.times.some(x => x.start === t.toISOString()));
+    if (!ok) return { error: 'That time was just taken. Please pick another.', taken: true };
+  }
   const s = await getSchedule();
   const client = await pool.connect();
   try {
@@ -94,7 +97,7 @@ export async function book({ sellerId, start }) {
     await client.query('select pg_advisory_xact_lock(4242)');
     const end = new Date(t.getTime() + slotMin * 60e3);
     const { rows: [{ n }] } = await client.query(`select count(*)::int n from appointments where status = 'booked' and starts_at < $2 and ends_at > $1`, [t, end]);
-    if (n >= s.perSlot) { await client.query('rollback'); return { error: 'That time was just taken. Please pick another.', taken: true }; }
+    if (!force && n >= s.perSlot) { await client.query('rollback'); return { error: 'That time was just taken. Please pick another.', taken: true }; }
     const { rows: [a] } = await client.query(`insert into appointments (seller_id, starts_at, ends_at) values ($1,$2,$3) returning *`, [sellerId, t, end]);
     await client.query('commit');
     return { appointment: a };
