@@ -45,7 +45,6 @@ projects:
             domains:
               # Team login for Boaz: boaz.4neighborshomebuyers.com
               - boaz.4neighborshomebuyers.com
-              - boaz.nashvilleunlisted.com
             envVars:
               - key: DATABASE_URL
                 fromDatabase:
