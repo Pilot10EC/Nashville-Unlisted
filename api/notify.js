@@ -24,12 +24,45 @@ if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
     auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
   });
 }
-export const emailReady = () => !!(mailer && env.ALERT_EMAIL);
+// Microsoft 365 via Microsoft Graph (app registration with Mail.Send). Preferred over SMTP passwords,
+// which Microsoft is turning off. Set MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET and FROM_EMAIL.
+const graphReady = () => !!(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET && env.FROM_EMAIL);
+let graphToken = null;
+async function graphAuth() {
+  if (graphToken && graphToken.exp > Date.now() + 60e3) return graphToken.value;
+  const r = await fetch(`https://login.microsoftonline.com/${encodeURIComponent(env.MS_TENANT_ID)}/oauth2/v2.0/token`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.MS_CLIENT_ID, client_secret: env.MS_CLIENT_SECRET, scope: 'https://graph.microsoft.com/.default', grant_type: 'client_credentials' }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Microsoft sign-in failed: ${j.error_description || j.error || r.status}`);
+  graphToken = { value: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  return graphToken.value;
+}
+const fromParts = v => { const m = String(v || '').match(/^\s*(.*?)\s*<([^>]+)>\s*$/); return m ? { name: m[1].replace(/^"|"$/g, ''), address: m[2] } : { name: '', address: String(v || '').trim() }; };
+async function graphSend({ to, subject, text, html, attachments }) {
+  const from = fromParts(env.FROM_EMAIL);
+  const message = {
+    subject,
+    body: html ? { contentType: 'HTML', content: html } : { contentType: 'Text', content: text || '' },
+    toRecipients: String(to).split(',').map(a => a.trim()).filter(Boolean).map(address => ({ emailAddress: { address } })),
+    from: { emailAddress: { address: from.address, ...(from.name ? { name: from.name } : {}) } },
+  };
+  if (attachments?.length) message.attachments = attachments.map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.filename, contentType: String(a.contentType || 'application/octet-stream').split(';')[0], contentBytes: Buffer.from(a.content).toString('base64') }));
+  const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(from.address)}/sendMail`, {
+    method: 'POST', headers: { Authorization: `Bearer ${await graphAuth()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, saveToSentItems: true }),
+  });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`Microsoft send failed: ${j.error?.message || r.status}`); }
+}
+
+export const emailReady = () => !!((graphReady() || mailer) && env.ALERT_EMAIL);
 
 export async function sendEmail({ to, subject, text, html, attachments }) {
-  if (!mailer) return { skipped: 'email not configured' };
+  if (!graphReady() && !mailer) return { skipped: 'email not configured' };
   try {
-    await mailer.sendMail({ from: env.FROM_EMAIL || env.SMTP_USER, to, subject, text, html, attachments });
+    if (graphReady()) await graphSend({ to, subject, text, html, attachments });
+    else await mailer.sendMail({ from: env.FROM_EMAIL || env.SMTP_USER, to, subject, text, html, attachments });
     return { ok: true };
   } catch (e) {
     console.error('email failed', e.message);
