@@ -87,8 +87,8 @@ function readFollowup(b, name = 'next') {
   return isNaN(n) ? plusDays(1) : plusDays(n);
 }
 
-const leadRow = s => `<tr class="click"><td><a href="/admin/lead/${s.id}"><b>${esc(s.address)}</b></a>${s.name ? `<br><span class="muted">${esc(s.name)}</span>` : ''}</td><td><a href="tel:${esc(String(s.phone || '').replace(/\D/g, ''))}">${esc(s.phone)}</a></td><td><span class="pill">${esc(s.status)}</span></td><td>${fuBadge(s)}</td><td class="hide-sm">${esc(s.source)}<br><span class="muted">${ago(s.created_at)}</span></td><td class="hide-sm">${s.last_contacted_at ? ago(s.last_contacted_at) : '<span class="muted">never</span>'}</td><td class="hide-sm">${esc(s.assigned_to || '')}</td></tr>`;
-const leadTable = rows => `<div class="scroll"><table><tr><th>Property</th><th>Phone</th><th>Status</th><th>Next follow-up</th><th class="hide-sm">Source</th><th class="hide-sm">Last contact</th><th class="hide-sm">Owner</th></tr>${rows.map(leadRow).join('')}</table></div>`;
+const leadRow = (s, pick) => `<tr class="click">${pick ? `<td style="width:28px"><input type="checkbox" name="ids" value="${s.id}" form="bulkdel" style="width:18px;height:18px;min-height:0;margin:2px 0 0" aria-label="Select lead"></td>` : ''}<td><a href="/admin/lead/${s.id}"><b>${esc(s.address)}</b></a>${s.name ? `<br><span class="muted">${esc(s.name)}</span>` : ''}</td><td><a href="tel:${esc(String(s.phone || '').replace(/\D/g, ''))}">${esc(s.phone)}</a></td><td><span class="pill">${esc(s.status)}</span></td><td>${fuBadge(s)}</td><td class="hide-sm">${esc(s.source)}<br><span class="muted">${ago(s.created_at)}</span></td><td class="hide-sm">${s.last_contacted_at ? ago(s.last_contacted_at) : '<span class="muted">never</span>'}</td><td class="hide-sm">${esc(s.assigned_to || '')}</td></tr>`;
+const leadTable = (rows, pick = false) => `<div class="scroll"><table><tr>${pick ? '<th><input type="checkbox" style="width:18px;height:18px;min-height:0;margin:0" aria-label="Select all" onclick="document.querySelectorAll(\'input[name=ids]\').forEach(c => c.checked = this.checked)"></th>' : ''}<th>Property</th><th>Phone</th><th>Status</th><th>Next follow-up</th><th class="hide-sm">Source</th><th class="hide-sm">Last contact</th><th class="hide-sm">Owner</th></tr>${rows.map(x => leadRow(x, pick)).join('')}</table></div>`;
 
 const visitTable = (rows, cancel = true) => `<div class="scroll"><table><tr><th>When</th><th>Property</th><th>Seller</th>${cancel ? '<th></th>' : ''}</tr>${rows.map(v => `<tr><td><b>${fmtDay(v.starts_at)}</b><br>${fmtTime(v.starts_at)} – ${fmtTime(v.ends_at)}</td><td>${v.seller_id ? `<a href="/admin/lead/${v.seller_id}"><b>${esc(v.address)}</b></a>` : '<span class="muted">—</span>'}</td><td>${esc(v.name || '')}${v.phone ? `<br><a href="tel:${esc(String(v.phone).replace(/\D/g, ''))}">${esc(v.phone)}</a>` : ''}</td>${cancel ? `<td><form method="post" action="/admin/visit/${v.id}/cancel" onsubmit="return confirm('Cancel this visit and free up the time? Call the seller to let them know.')"><button class="btn2 sm">Cancel visit</button></form></td>` : ''}</tr>`).join('')}</table></div>`;
 const TIMES = Array.from({ length: 31 }, (_, i) => { const m = 360 + i * 30; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; });
@@ -253,7 +253,7 @@ export function adminRouter(d) {
     if (st) { params.push(st); where.push(`status = $${params.length}`); } else if (!all) { params.push(OPEN); where.push(`status = any($${params.length})`); }
     if (term) { params.push(`%${term}%`); const p = `$${params.length}`; where.push(`(address ilike ${p} or name ilike ${p} or phone ilike ${p} or email ilike ${p} or notes ilike ${p})`); }
     const { rows } = await q(`select * from sellers ${where.length ? 'where ' + where.join(' and ') : ''} order by next_followup_at nulls first, created_at desc limit 500`, params);
-    res.send(page(req, 'Leads', `<h1>Leads</h1><form class="row" style="margin-bottom:14px"><input name="q" value="${esc(term)}" placeholder="Search address, name, phone" style="max-width:300px"><select name="status" style="max-width:200px"><option value="">All open leads</option>${STATUSES.map(s => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select><button>Filter</button><a href="/admin/leads?all=1" class="btn btn2">Include closed & dead</a><a href="/admin/export/sellers.csv" class="btn btn2">Export CSV</a></form>${rows.length ? leadTable(rows) : '<p class="muted">No leads match.</p>'}`, 'leads'));
+    res.send(page(req, 'Leads', `<h1>Leads</h1><form class="row" style="margin-bottom:14px"><input name="q" value="${esc(term)}" placeholder="Search address, name, phone" style="max-width:300px"><select name="status" style="max-width:200px"><option value="">All open leads</option>${STATUSES.map(s => `<option ${s === st ? 'selected' : ''}>${s}</option>`).join('')}</select><button>Filter</button><a href="/admin/leads?all=1" class="btn btn2">Include closed & dead</a><a href="/admin/export/sellers.csv" class="btn btn2">Export CSV</a></form>${req.query.deleted ? `<p class="card" style="border-left:5px solid #2e7d32">Deleted ${+req.query.deleted || 0} lead${+req.query.deleted === 1 ? '' : 's'}.</p>` : ''}${rows.length ? `<form id="bulkdel" method="post" action="/admin/leads/delete" onsubmit="const n = this.ownerDocument.querySelectorAll('input[name=ids]:checked').length; if (!n) { alert('Check the leads you want to delete first.'); return false; } return confirm('Permanently delete ' + n + ' lead' + (n > 1 ? 's' : '') + '? Their notes, history and photos are deleted too, and any booked home visits are canceled. This cannot be undone.')" style="margin:0 0 10px"><button class="btn2 sm" style="color:#c62828;border-color:#c62828">Delete selected</button></form>` + leadTable(rows, true) : '<p class="muted">No leads match.</p>'}`, 'leads'));
   });
 
   // ---------- Add lead ----------
@@ -319,6 +319,7 @@ export function adminRouter(d) {
         <label>Notes<textarea name="notes">${esc(s.notes)}</textarea></label>
         <label>Next follow-up date<input type="date" name="fu_date" value="${s.next_followup_at ? ymd(new Date(s.next_followup_at)) : ''}"></label>
         <div><button class="btn2">Save details</button></div></form>
+      <form method="post" action="/admin/lead/${id}/delete" onsubmit="return confirm('Permanently delete this lead? Its notes, history and photos are deleted too, and any booked home visit is canceled. This cannot be undone.')" style="margin:0 0 16px;text-align:right"><button class="btn2 sm" style="color:#c62828;border-color:#c62828">Delete lead</button></form>
       ${e ? `<div class="card"><h2 style="margin-top:0">AI repair estimate: ${$(e.total_low)} – ${$(e.total_high)}</h2><p class="muted">${esc(e.overall_condition)} · ${esc(e.confidence)} confidence</p><p>${esc(e.summary)}</p><div class="scroll"><table>${(e.items || []).map(i => `<tr><td><b>${esc(i.area)}</b><br><span class="muted">${esc(i.finding)}</span></td><td>${esc(i.work)}</td><td style="white-space:nowrap">${$(i.low)}–${$(i.high)}</td></tr>`).join('')}</table></div>${e.not_visible?.length ? `<p class="muted"><b>Not visible:</b> ${e.not_visible.map(esc).join('; ')}</p>` : ''}</div>` : ''}
       ${photos.length ? `<div class="card"><h2 style="margin-top:0">Photos</h2><div class="gal">${photos.map(p => `<a href="/admin/photo/${p.id}" target="_blank"><img src="/admin/photo/${p.id}" alt="Seller photo"></a>`).join('')}</div></div>` : ''}
     </div></div>`, 'leads'));
@@ -384,6 +385,25 @@ export function adminRouter(d) {
       [id, t(b.name, 100), t(b.phone, 40), t(b.email, 200), t(b.assigned_to, 60), t(b.address, 200), t(b.motivation, 300), t(b.timeline, 100), t(b.asking_price, 40), t(b.notes, 3000), fu]);
     await logActivity({ sellerId: id, user: req.user.name, kind: 'Details updated', body: fu ? `Next follow-up: ${day(fu)}` : '' });
     res.redirect(`/admin/lead/${id}`);
+  });
+  // Permanently delete leads. Photos and history go with them (on delete cascade); booked
+  // home visits are canceled first so the time frees up; texts and transactions keep their rows.
+  const deleteLeads = async (ids, who) => {
+    ids = [...new Set(ids.map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 500);
+    if (!ids.length) return 0;
+    await q(`update appointments set status = 'canceled', canceled_by = $2 where seller_id = any($1::int[]) and status = 'booked'`, [ids, who]);
+    const { rows } = await q('delete from sellers where id = any($1::int[]) returning id, address', [ids]);
+    if (rows.length) console.log(`[boaz] ${who} deleted ${rows.length} lead(s): ${rows.map(x => `#${x.id} ${x.address}`).join('; ')}`);
+    return rows.length;
+  };
+  r.post('/lead/:id/delete', async (req, res) => {
+    const n = await deleteLeads([req.params.id], req.user.name);
+    res.redirect(`/admin/leads?deleted=${n}`);
+  });
+  r.post('/leads/delete', async (req, res) => {
+    const ids = [].concat(req.body.ids || []);
+    const n = await deleteLeads(ids, req.user.name);
+    res.redirect(`/admin/leads?deleted=${n}`);
   });
   r.get('/photo/:id', async (req, res) => {
     const { rows: [p] } = await q('select mime, data from seller_photos where id = $1', [+req.params.id || 0]);
