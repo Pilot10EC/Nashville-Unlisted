@@ -141,7 +141,7 @@ app.post('/api/book', express.json({ limit: '50kb' }), limit('book', 6, 3600e3),
         const t = await sendSms(phone, `Hi ${name.split(' ')[0]}, this is ${CONTACT_NAME} with ${BRAND}. You're booked for a home visit at ${address} on ${when}. Need to change it? Reply here or call ${CONTACT_PHONE}. Reply STOP to opt out.`, s.id);
         if (t.ok) await q('update sellers set last_text_at = now() where id = $1', [s.id]);
       }
-      if (email) await sendEmail({ to: email, subject: `Your home visit with ${BRAND}: ${when}`,
+      if (email) await sendEmail({ brand: 'sellers', to: email, subject: `Your home visit with ${BRAND}: ${when}`,
         text: `Hi ${name.split(' ')[0]},\n\nThanks for booking. You're all set:\n\n${when}\n${address}\n\nWe'll sit down with you for about 30 to 45 minutes, look at the house together and talk through your options. Family is welcome to join. There's no cost and no obligation.\n\nNeed to change the time? Call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.\n\n${BRAND}\n${SITE}`,
         attachments: [{ filename: 'home-visit.ics', content: sellerInvite, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }] });
     })().catch(e => console.error('booking notify', e));

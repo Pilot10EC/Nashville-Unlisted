@@ -96,10 +96,10 @@ async function sendTo(d, party, body, subject, who) {
   const res = [];
   if (party === 'seller') {
     if (d.seller_sms && d.seller_phone && smsReady()) { const r = await sendSms(d.seller_phone, `${body} Reply STOP to opt out.`, d.seller_id); res.push(r.ok ? 'text' : null); }
-    else if (d.seller_email) { const r = await sendEmail({ to: d.seller_email, subject, text: `${body}\n\n${BRAND}` }); res.push(r.ok ? 'email' : null); }
+    else if (d.seller_email) { const r = await sendEmail({ brand: 'sellers', to: d.seller_email, subject, text: `${body}\n\n${BRAND}` }); res.push(r.ok ? 'email' : null); }
   } else {
     const to = party === 'buyer' ? d.buyer_email : d.title_email;
-    if (to) { const r = await sendEmail({ to, subject, text: `${body}\n\n${CONTACT_NAME}\n${BRAND}\n${CONTACT_PHONE}` }); res.push(r.ok ? 'email' : null); }
+    if (to) { const r = await sendEmail({ brand: 'sellers', to, subject, text: `${body}\n\n${CONTACT_NAME}\n${BRAND}\n${CONTACT_PHONE}` }); res.push(r.ok ? 'email' : null); }
   }
   const how = res.filter(Boolean)[0];
   await event(d.id, who, how ? `Update sent to ${party} by ${how}` : `Update to ${party} not sent`, how ? body : `${body}\n(No ${party === 'seller' ? 'texting consent/phone or email' : 'email'} on file, or ${party === 'seller' ? 'texting/email' : 'email'} is not set up.)`);
@@ -136,7 +136,7 @@ async function tcDigest(today) {
   if (!rows.length) return;
   const by = {}; for (const r of rows) (by[r.id] ||= { address: r.address, tasks: [] }).tasks.push(r);
   const lines = Object.entries(by).map(([id, g]) => `${g.address}\n${g.tasks.map(x => `  ${x.due < today ? 'OVERDUE' : x.due === today ? 'TODAY  ' : 'soon   '} ${fmtDate(x.due)}: ${x.title}`).join('\n')}\n  ${API}/admin/tc/${id}`);
-  await sendEmail({ to, subject: `[Boaz] ${rows.length} transaction task${rows.length > 1 ? 's' : ''} due`, text: `Transaction tasks overdue, due today or in the next 2 days:\n\n${lines.join('\n\n')}\n\nAll transactions: ${API}/admin/tc` });
+  await sendEmail({ brand: 'sellers', to, subject: `[Boaz] ${rows.length} transaction task${rows.length > 1 ? 's' : ''} due`, text: `Transaction tasks overdue, due today or in the next 2 days:\n\n${lines.join('\n\n')}\n\nAll transactions: ${API}/admin/tc` });
 }
 
 // ---------- shared rendering ----------

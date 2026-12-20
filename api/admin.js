@@ -122,7 +122,7 @@ export async function digest(sendEmail) {
   const { rows } = await q(`select * from sellers where status = any($1) and (next_followup_at is null or next_followup_at < $2) order by next_followup_at nulls first`, [OPEN, plusDays(1)]);
   if (!rows.length) return;
   const lines = rows.map(s => `• ${s.address} (${s.status}) — ${s.next_followup_at ? `due ${day(s.next_followup_at)}` : 'NO follow-up set'}${s.phone ? ` — ${s.phone}` : ''}\n  ${API}/admin/lead/${s.id}`);
-  await sendEmail({ to, subject: `[${BRAND}] ${rows.length} lead${rows.length > 1 ? 's' : ''} to follow up today`, text: `Good morning. These leads need a follow-up today:\n\n${lines.join('\n')}\n\nOpen the tracker: ${API}/admin` });
+  await sendEmail({ brand: 'sellers', to, subject: `[${BRAND}] ${rows.length} lead${rows.length > 1 ? 's' : ''} to follow up today`, text: `Good morning. These leads need a follow-up today:\n\n${lines.join('\n')}\n\nOpen the tracker: ${API}/admin` });
 }
 
 export function adminRouter(d) {
@@ -433,7 +433,7 @@ export function adminRouter(d) {
         const t = await sendSms(s.phone, `Hi ${first}, this is ${CONTACT_NAME} with ${BRAND}. You're set for a home visit at ${s.address} on ${when}. Need to change it? Reply here or call ${CONTACT_PHONE}. Reply STOP to opt out.`, id);
         if (t.ok) await q('update sellers set last_text_at = now() where id = $1', [id]);
       }
-      if (s.email) await sendEmail({ to: s.email, subject: `Your home visit with ${BRAND}: ${when}`,
+      if (s.email) await sendEmail({ brand: 'sellers', to: s.email, subject: `Your home visit with ${BRAND}: ${when}`,
         text: `Hi ${first},\n\nThanks for talking with us. You're all set:\n\n${when}\n${s.address}\n\nWe'll sit down with you for about 30 to 45 minutes, look at the house together and talk through your options. Family is welcome to join. There's no cost and no obligation.\n\nNeed to change the time? Call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.\n\n${BRAND}\n${SITE}`, attachments: cal(sellerInvite) });
       await alertEmail(`Home visit scheduled: ${fmtDay(a.starts_at)} ${fmtTime(a.starts_at)} — ${s.address}`, [`${req.user.name} scheduled a home visit.`, ``, `When: ${when}`, `Address: ${s.address}`, `Seller: ${s.name || ''}`, `Phone: ${s.phone || ''}`, ``, `The attached invite adds it to your calendar.`, API && `Open the lead: ${API}/admin/lead/${id}`], cal(teamInvite));
     })().catch(e => console.error('visit notify', e));
