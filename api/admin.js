@@ -196,20 +196,88 @@ export function adminRouter(d) {
     const cnt = Object.fromEntries(counts.map(c => [c.status, c.n]));
     const { rows: [bc] } = await q(`select count(*)::int n, count(*) filter (where created_at > now() - interval '7 days')::int wk from buyers`);
     const chip = (name, ok) => `<span class="pill ${ok ? 'on' : 'off'}">${name}: ${ok ? 'on' : 'not set up'}</span>`;
-    const sec = (id, title, rows, empty) => `<div id="${id}"><h2>${title} (${rows.length})</h2>${rows.length ? leadTable(rows) : `<p class="muted">${empty}</p>`}</div>`;
     const { rows: visits } = await q(`select a.*, s.address, s.name, s.phone from appointments a left join sellers s on s.id = a.seller_id where a.status = 'booked' and a.ends_at > now() and a.starts_at < now() + interval '8 days' order by a.starts_at`);
     const { rows: tcDue } = await q(`select t.title, t.due, t.deal_id, d.address from tc_tasks t join tc_deals d on d.id = t.deal_id where t.done_at is null and t.due <= $1 and d.stage <> all($2) order by t.due limit 50`, [ymd(new Date()), ['closed', 'canceled']]).catch(() => ({ rows: [] }));
-    res.send(page(req, 'Today', `<h1>Today</h1>
-    <div class="kpis"><a href="#new" class="${fresh.length ? 'red' : ''}"><b>${fresh.length}</b>New — not contacted yet</a><a href="#overdue" class="${overdue.length ? 'red' : ''}"><b>${overdue.length}</b>Overdue follow-ups</a><a href="#today" class="${today.length ? 'yel' : ''}"><b>${today.length}</b>Due today</a><a href="#none" class="${none.length ? 'red' : ''}"><b>${none.length}</b>Open, no follow-up set</a><a href="/admin/buyers"><b>${bc.n}</b>Investors · ${bc.wk} new this week</a></div>
-    <div class="pipe">${STATUSES.map(s => `<a href="/admin/leads?status=${encodeURIComponent(s)}">${esc(s)}<b>${cnt[s] || 0}</b></a>`).join('')}</div>
-    ${tcDue.length ? `<h2>Transaction tasks due (${tcDue.length})</h2><div class="scroll"><table><tr><th>Due</th><th>Task</th><th>Property</th></tr>${tcDue.map(k => `<tr><td>${k.due < ymd(new Date()) ? '<span class="pill late">Overdue</span>' : '<span class="pill due">Today</span>'}</td><td>${esc(k.title)}</td><td><a href="/admin/tc/${k.deal_id}">${esc(k.address)}</a></td></tr>`).join('')}</table></div>` : ''}
-    <h2>Home visits this week (${visits.length})</h2>${visits.length ? visitTable(visits, false) : '<p class="muted">No visits booked this week. <a href="/admin/visits">Set your available hours</a></p>'}
-    ${sec('new', 'New leads — call these first', fresh, 'Every new lead has been contacted.')}
-    ${sec('overdue', 'Overdue', overdue, 'Nothing overdue.')}
-    ${sec('today', 'Due today', today, 'Nothing else due today.')}
-    ${sec('none', 'No follow-up set', none, 'Every open lead has a next step.')}
-    ${sec('week', 'Coming up this week', upcoming, 'Nothing scheduled this week.')}
-    <p class="row" style="margin-top:28px">${chip('AI', d.aiReady())} ${chip('Texting', d.smsReady())} ${chip('Email alerts', d.emailReady())}</p>`, 'today'));
+    // Extra counts for the buckets. Each query falls back to zero if its table isn't there yet.
+    const one = (sql, p = []) => q(sql, p).then(r => r.rows[0] || {}).catch(() => ({}));
+    const [lc, tx, dl, au, tc] = await Promise.all([
+      one(`select count(*) filter (where created_at >= $1)::int today, count(*) filter (where created_at > now() - interval '7 days')::int week, count(*) filter (where created_at > now() - interval '30 days')::int month, count(*) filter (where status = 'replied')::int replied from sellers`, [sot]),
+      one(`select count(*) filter (where direction = 'in')::int inn, count(*) filter (where direction = 'out')::int outt from messages where created_at > now() - interval '7 days'`),
+      one(`select count(*) filter (where published)::int live, count(*) filter (where status = 'pending')::int pending from deals`),
+      one(`select count(*) filter (where status in ('scheduled','live'))::int upcoming, count(*) filter (where status = 'live')::int live from auctions`),
+      one(`select count(*) filter (where stage <> all($1))::int active, count(*) filter (where stage = 'closed' and closed_at > now() - interval '90 days')::int closed90 from tc_deals`, [['closed', 'canceled']])]);
+    const { rows: srcs } = await q(`select source, count(*)::int n from sellers where created_at > now() - interval '30 days' group by source order by n desc limit 6`);
+    const tcLate = tcDue.filter(k => k.due < ymd(new Date())).length;
+    const first = String(req.user.name || '').split(' ')[0];
+    const hr = +new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false });
+    const greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+    const dateStr = new Date().toLocaleDateString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'long', day: 'numeric' });
+    const C = { red: '#d64541', amber: '#e3a008', orange: '#ea7a2b', blue: '#3b6fd8', purple: '#7b5bd6', teal: '#0f8c8c', green: '#2e9a5b', gray: '#8a99a8', pink: '#d24f9a', navy: '#2d4a7a' };
+    // A bucket either opens a list on this page (panel) or links to another page (href).
+    const bucket = (label, n, color, { panel, href, sub, alert } = {}) => {
+      const hot = alert && n > 0, attrs = panel ? `href="#${panel}" data-panel="${panel}"` : `href="${href}"`;
+      return `<a class="bk${hot ? ' hot' : ''}" ${attrs} style="--c:${color}"><small>${label}</small><strong>${n ?? 0}</strong>${sub ? `<span>${sub}</span>` : ''}</a>`;
+    };
+    const group = (title, subtitle, color, buckets) => `<section class="grp" style="--g:${color}"><div class="gh"><h2>${title}</h2><p>${subtitle}</p></div><div class="bks">${buckets.join('')}</div></section>`;
+    const panel = (id, title, rows, empty) => `<div class="pnl card" id="${id}" hidden><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">${title} (${rows.length})</h2><a href="#" data-close class="muted">Close</a></div>${rows.length ? leadTable(rows) : `<p class="muted" style="margin:0">${empty}</p>`}</div>`;
+    const stColor = { new: C.red, replied: C.purple, contacted: C.blue, 'walkthrough set': C.amber, 'offer made': C.orange, 'under contract': C.teal, nurture: C.gray, closed: C.green, dead: '#b0b8c1' };
+    const allClear = !fresh.length && !overdue.length && !today.length && !none.length;
+    res.send(page(req, 'Today', `<style>
+.hero{background:linear-gradient(120deg,#0f6b6b,#13817f);color:#fff;border-radius:16px;padding:22px 24px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}.hero h1{margin:0;font-size:26px;color:#fff}.hero p{margin:2px 0 0;opacity:.88}.hero .btn{background:#fff;color:#0f6b6b}.hero .btn2{background:transparent;color:#fff;border-color:#ffffffaa}
+.grp{background:#fff;border:1px solid #e1e8e8;border-radius:15px;padding:14px;margin-bottom:14px;border-top:4px solid var(--g)}.gh{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;margin:0 0 10px}.gh h2{margin:0;font-size:17px}.gh p{margin:0;color:#5f6f72;font-size:13px}
+.bks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}@media(max-width:1100px){.bks{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:560px){.bks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bk{display:flex;flex-direction:column;gap:2px;min-height:92px;padding:10px 12px;border:1px solid #e1e8e8;border-left:4px solid var(--c);border-radius:11px;background:#fff;text-decoration:none;color:#1c2629;transition:box-shadow .15s,background .15s}.bk:hover{background:#f7fafa;box-shadow:0 2px 10px #0f2b2b12}.bk.sel{background:#f1f7f7;box-shadow:inset 0 0 0 2px var(--c)}
+.bk small{font-size:12.5px;color:#4d5b5e;font-weight:600;line-height:1.3}.bk strong{font-size:30px;line-height:1.1;color:#1c2629}.bk span{font-size:12px;color:#6b7a7d}.bk.hot{background:color-mix(in srgb,var(--c) 9%,#fff)}.bk.hot strong{color:var(--c)}
+.ok{background:#e9f6ef;border:1px solid #bfe3cd;color:#1f6b40;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-weight:600}
+</style>
+    <div class="hero"><div><h1>${greet}${first ? `, ${esc(first)}` : ''}</h1><p>${dateStr} · ${fresh.length + overdue.length + today.length} lead${fresh.length + overdue.length + today.length === 1 ? '' : 's'} to work today</p></div><div class="row"><a class="btn" href="/admin/leads/new">+ Add lead</a><a class="btn btn2" href="/admin/leads">All leads</a></div></div>
+    ${allClear ? '<div class="ok">You\'re all caught up. Every lead has been contacted and has a next step.</div>' : ''}
+    ${group('Follow-ups', 'What needs a call or text today. Tap a bucket to see the list.', C.red, [
+      bucket('New — not contacted', fresh.length, C.red, { panel: 'p-new', alert: true, sub: 'Call these first' }),
+      bucket('Overdue', overdue.length, C.red, { panel: 'p-overdue', alert: true }),
+      bucket('Due today', today.length, C.amber, { panel: 'p-today', alert: true }),
+      bucket('No follow-up set', none.length, C.orange, { panel: 'p-none', alert: true }),
+      bucket('Coming up this week', upcoming.length, C.blue, { panel: 'p-week' }),
+      bucket('Sellers replied', lc.replied, C.purple, { href: '/admin/leads?status=replied', alert: true, sub: 'Waiting on you' })])}
+    ${panel('p-new', 'New leads — call these first', fresh, 'Every new lead has been contacted.')}
+    ${panel('p-overdue', 'Overdue', overdue, 'Nothing overdue.')}
+    ${panel('p-today', 'Due today', today, 'Nothing else due today.')}
+    ${panel('p-none', 'No follow-up set', none, 'Every open lead has a next step.')}
+    ${panel('p-week', 'Coming up this week', upcoming, 'Nothing scheduled this week.')}
+    ${group('Seller pipeline', 'Every lead by stage. Tap one to open the list.', C.teal, STATUSES.map(st => bucket(st[0].toUpperCase() + st.slice(1), cnt[st] || 0, stColor[st] || C.gray, { href: `/admin/leads?status=${encodeURIComponent(st)}` })))}
+    ${group('Lead flow', 'How many sellers are coming in, and from where.', C.blue, [
+      bucket('New today', lc.today, C.blue, { href: '/admin/leads' }),
+      bucket('Last 7 days', lc.week, C.blue, { href: '/admin/leads?all=1' }),
+      bucket('Last 30 days', lc.month, C.navy, { href: '/admin/leads?all=1' }),
+      bucket('Texts received', tx.inn, C.purple, { href: '/admin/leads', sub: 'Last 7 days' }),
+      bucket('Texts sent', tx.outt, C.purple, { href: '/admin/leads', sub: 'Last 7 days' }),
+      bucket('Top source', srcs[0]?.n || 0, C.teal, { href: '/admin/leads?all=1', sub: srcs[0] ? esc(srcs[0].source) + ' · 30 days' : 'No leads yet' })])}
+    ${group('Visits & transactions', 'Appointments on the calendar and deals under contract.', C.amber, [
+      bucket('Home visits this week', visits.length, C.amber, { panel: 'p-visits' }),
+      bucket('Walkthroughs set', cnt['walkthrough set'] || 0, C.amber, { href: '/admin/leads?status=walkthrough%20set' }),
+      bucket('Offers out', cnt['offer made'] || 0, C.orange, { href: '/admin/leads?status=offer%20made' }),
+      bucket('Active transactions', tc.active, C.teal, { href: '/admin/tc' }),
+      bucket('TC tasks due', tcDue.length, tcLate ? C.red : C.amber, { panel: 'p-tc', alert: true, sub: tcLate ? `${tcLate} overdue` : '' }),
+      bucket('Closed', tc.closed90, C.green, { href: '/admin/tc', sub: 'Last 90 days' })])}
+    <div class="pnl card" id="p-visits" hidden><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Home visits this week (${visits.length})</h2><a href="#" data-close class="muted">Close</a></div>${visits.length ? visitTable(visits, false) : '<p class="muted" style="margin:0">No visits booked this week.</p>'}</div>
+    <div class="pnl card" id="p-tc" hidden><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Transaction tasks due (${tcDue.length})</h2><a href="#" data-close class="muted">Close</a></div>${tcDue.length ? `<div class="scroll"><table><tr><th>Due</th><th>Task</th><th>Property</th></tr>${tcDue.map(k => `<tr><td>${k.due < ymd(new Date()) ? '<span class="pill late">Overdue</span>' : '<span class="pill due">Today</span>'}</td><td>${esc(k.title)}</td><td><a href="/admin/tc/${k.deal_id}">${esc(k.address)}</a></td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:0">No tasks due.</p>'}</div>
+    ${group('Investors & deals', 'Buyers list, deals on the site and auctions.', C.navy, [
+      bucket('Investors', bc.n, C.navy, { href: '/admin/buyers' }),
+      bucket('New investors', bc.wk, C.blue, { href: '/admin/buyers', sub: 'This week' }),
+      bucket('Deals live', dl.live, C.green, { href: '/admin/deals' }),
+      bucket('Deals to review', dl.pending, C.pink, { href: '/admin/deals', alert: true, sub: 'Posted by members' }),
+      bucket('Auctions coming up', au.upcoming, C.purple, { href: '/admin/auctions' }),
+      bucket('Auctions live now', au.live, C.red, { href: '/admin/auctions', alert: true })])}
+    <p class="row" style="margin-top:20px">${chip('AI', d.aiReady())} ${chip('Texting', d.smsReady())} ${chip('Email alerts', d.emailReady())}</p>
+    <script>
+    (() => {
+      const show = id => { document.querySelectorAll('.pnl').forEach(p => p.hidden = p.id !== id); document.querySelectorAll('.bk[data-panel]').forEach(b => b.classList.toggle('sel', b.dataset.panel === id));
+        const p = id && document.getElementById(id); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+      document.querySelectorAll('.bk[data-panel]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); const id = b.dataset.panel, open = !document.getElementById(id).hidden; show(open ? null : id); history.replaceState(null, '', open ? location.pathname : '#' + id); }));
+      document.querySelectorAll('[data-close]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); show(null); history.replaceState(null, '', location.pathname); }));
+      if (/^#p-/.test(location.hash)) show(location.hash.slice(1));
+    })();
+    </script>`, 'today'));
   });
 
   // ---------- Home visits ----------
