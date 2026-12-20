@@ -510,8 +510,10 @@ export function adminRouter(d) {
     if (term) { params.push(`%${term}%`); where = 'where name ilike $1 or company ilike $1 or email ilike $1 or phone ilike $1 or areas ilike $1 or strategy ilike $1 or notes ilike $1'; }
     const { rows } = await q(`select * from buyers ${where} order by created_at desc`, params);
     res.send(page(req, 'Investors', `<h1>Investors (${rows.length})</h1><form class="row" style="margin-bottom:14px"><input name="q" value="${esc(term)}" placeholder="Search name, area, strategy" style="max-width:300px"><button>Search</button><a href="/admin/export/buyers.csv" class="btn btn2">Export CSV</a></form>
-    <div class="scroll"><table><tr><th>Joined</th><th>Investor</th><th>Contact</th><th>Buys</th><th>Areas</th><th class="hide-sm">Notes</th></tr>
-    ${rows.map(b => `<tr class="click"><td>${day(b.created_at)}</td><td><a href="/admin/buyer/${b.id}"><b>${esc(b.name || b.email)}</b></a>${b.company ? `<br><span class="muted">${esc(b.company)}</span>` : ''}</td><td>${esc(b.email)}<br>${b.phone ? `<a href="tel:${esc(b.phone.replace(/\D/g, ''))}">${esc(b.phone)}</a>` : ''} ${b.opted_out ? '<span class="pill off">no deals</span>' : b.sms_consent ? '<span class="pill on">texts ok</span>' : ''}</td><td>${esc(b.strategy)}<br><span class="muted">${esc(b.max_price)}</span></td><td>${esc(b.areas) || 'Any'}</td><td class="hide-sm">${esc((b.notes || '').slice(0, 80))}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No investors yet.</td></tr>'}</table></div>`, 'buyers'));
+    ${req.query.deleted ? `<p class="card" style="border-left:5px solid #2e7d32">Deleted ${+req.query.deleted || 0} investor${+req.query.deleted === 1 ? '' : 's'}.</p>` : ''}
+    ${rows.length ? `<form id="bulkdel" method="post" action="/admin/buyers/delete" onsubmit="const n = document.querySelectorAll('input[name=ids]:checked').length; if (!n) { alert('Check the investors you want to delete first.'); return false; } return confirm('Permanently delete ' + n + ' investor' + (n > 1 ? 's' : '') + '? Their notes and history are deleted too. This cannot be undone.')" style="margin:0 0 10px"><button class="btn2 sm" style="color:#c62828;border-color:#c62828">Delete selected</button></form>` : ''}
+    <div class="scroll"><table><tr><th style="width:28px"><input type="checkbox" style="width:18px;height:18px;min-height:0;margin:2px 0 0" aria-label="Select all" onclick="document.querySelectorAll('input[name=ids]').forEach(c => c.checked = this.checked)"></th><th>Joined</th><th>Investor</th><th>Contact</th><th>Buys</th><th>Areas</th><th class="hide-sm">Notes</th></tr>
+    ${rows.map(b => `<tr class="click"><td><input type="checkbox" name="ids" value="${b.id}" form="bulkdel" style="width:18px;height:18px;min-height:0;margin:2px 0 0" aria-label="Select investor"></td><td>${day(b.created_at)}</td><td><a href="/admin/buyer/${b.id}"><b>${esc(b.name || b.email)}</b></a>${b.company ? `<br><span class="muted">${esc(b.company)}</span>` : ''}</td><td>${esc(b.email)}<br>${b.phone ? `<a href="tel:${esc(b.phone.replace(/\D/g, ''))}">${esc(b.phone)}</a>` : ''} ${b.opted_out ? '<span class="pill off">no deals</span>' : b.sms_consent ? '<span class="pill on">texts ok</span>' : ''}</td><td>${esc(b.strategy)}<br><span class="muted">${esc(b.max_price)}</span></td><td>${esc(b.areas) || 'Any'}</td><td class="hide-sm">${esc((b.notes || '').slice(0, 80))}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No investors yet.</td></tr>'}</table></div>`, 'buyers'));
   });
   r.get('/buyer/:id', async (req, res) => {
     const { rows: [b] } = await q('select * from buyers where id = $1', [+req.params.id || 0]);
@@ -525,8 +527,19 @@ export function adminRouter(d) {
     <form class="card" method="post" action="/admin/buyer/${b.id}" style="display:grid;gap:10px"><div class="grid"><label>Name<input name="name" value="${esc(b.name)}"></label><label>Company<input name="company" value="${esc(b.company)}"></label><label>Email<input name="email" value="${esc(b.email)}"></label><label>Phone<input name="phone" value="${esc(b.phone)}"></label><label>Strategy<select name="strategy">${STRATS.map(s => `<option ${s === b.strategy ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Max price<select name="max_price">${Object.keys(CAPS).map(s => `<option ${s === b.max_price ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
     <label>Areas<input name="areas" value="${esc(b.areas)}"></label><label>Notes (proof of funds, deals closed, how they like to be contacted)<textarea name="notes">${esc(b.notes)}</textarea></label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="opted_out" style="width:auto;min-height:0" ${b.opted_out ? 'checked' : ''}> Do not send deals</label><div><button>Save</button></div></form>
+    <form method="post" action="/admin/buyer/${b.id}/delete" onsubmit="return confirm('Permanently delete this investor? Their notes and history are deleted too. This cannot be undone.')" style="margin:0 0 16px;text-align:right"><button class="btn2 sm" style="color:#c62828;border-color:#c62828">Delete investor</button></form>
     ${acts.length ? `<div class="card"><h2 style="margin-top:0">History</h2><ul class="tl">${acts.map(a => `<li><span class="k">${esc(a.kind)}</span> <span class="w">${dt(a.created_at)} · ${esc(a.user_name)}</span>${a.body ? `<div>${esc(a.body)}</div>` : ''}</li>`).join('')}</ul></div>` : ''}`, 'buyers'));
   });
+  // Permanently delete investors. Their history goes with them; texts and transactions keep their rows.
+  const deleteBuyers = async (ids, who) => {
+    ids = [...new Set(ids.map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 500);
+    if (!ids.length) return 0;
+    const { rows } = await q('delete from buyers where id = any($1::int[]) returning id, coalesce(name, email) who', [ids]);
+    if (rows.length) console.log(`[boaz] ${who} deleted ${rows.length} investor(s): ${rows.map(x => `#${x.id} ${x.who}`).join('; ')}`);
+    return rows.length;
+  };
+  r.post('/buyer/:id/delete', async (req, res) => res.redirect(`/admin/buyers?deleted=${await deleteBuyers([req.params.id], req.user.name)}`));
+  r.post('/buyers/delete', async (req, res) => res.redirect(`/admin/buyers?deleted=${await deleteBuyers([].concat(req.body.ids || []), req.user.name)}`));
   r.post('/buyer/:id/text', async (req, res) => {
     const id = +req.params.id || 0, body = String(req.body.body || '').trim().slice(0, 1000);
     const { rows: [b] } = await q('select * from buyers where id = $1', [id]);
