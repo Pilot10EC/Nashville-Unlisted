@@ -56,6 +56,11 @@ async function graphSend({ to, subject, text, html, attachments }) {
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`Microsoft send failed: ${j.error?.message || r.status}`); }
 }
 
+// Check the email login once at startup so problems show in the logs.
+if (mailer && !(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET)) {
+  mailer.verify().then(() => console.log(`email: SMTP login OK (${env.SMTP_USER} via ${env.SMTP_HOST})`)).catch(e => console.error(`email: SMTP login FAILED (${env.SMTP_USER} via ${env.SMTP_HOST}): ${e.message}`));
+}
+
 export const emailReady = () => !!((graphReady() || mailer) && env.ALERT_EMAIL);
 
 export async function sendEmail({ to, subject, text, html, attachments }) {
