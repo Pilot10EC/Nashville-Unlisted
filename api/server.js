@@ -272,7 +272,8 @@ app.post('/api/sms/inbound', express.urlencoded({ extended: false }), async (req
     if (s && !stop) {
       await q('update sellers set next_followup_at = now() where id = $1 and status <> all($2)', [s.id, ['closed', 'dead']]);
     }
-    await alertEmail(`${stop ? 'Opt-out' : 'Text reply'} from ${from}`, [s ? `Seller: ${s.address}` : 'Not matched to a seller lead', `Message: ${body}`, s && API && `Open: ${API}/admin/lead/${s.id}`]);
+    const { rows: [bu] } = s ? { rows: [] } : await q(`select id, name, email from buyers where regexp_replace(phone, '\\D', '', 'g') like '%' || $1 order by created_at desc limit 1`, [from.slice(-10)]);
+    await alertEmail(`${stop ? 'Opt-out' : 'Text reply'} from ${from}`, [s ? `Seller: ${s.address}` : bu ? `Investor: ${bu.name || bu.email}` : 'Not matched to a seller lead or investor', `Message: ${body}`, s && API && `Open: ${API}/admin/lead/${s.id}#texts`, bu && API && `Open: ${API}/admin/buyer/${bu.id}#texts`]);
   } catch (e) { console.error('inbound', e); }
 });
 

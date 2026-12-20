@@ -87,6 +87,14 @@ function readFollowup(b, name = 'next') {
   return isNaN(n) ? plusDays(1) : plusDays(n);
 }
 
+// Text conversation card shared by lead and investor pages.
+const phone10 = p => String(p || '').replace(/\D/g, '').slice(-10);
+const textThread = ({ msgs, them, action, flash, canText, needOk, optedOut, label }) => `<div class="card" id="texts"><h2 style="margin-top:0">Text conversation</h2>
+  <div style="max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px" id="thread">${msgs.map(m => `<div style="align-self:${m.direction === 'in' ? 'flex-start' : 'flex-end'};max-width:80%;background:${m.direction === 'in' ? '#eef2f2' : '#0f6b6b'};color:${m.direction === 'in' ? '#1c2629' : '#fff'};border-radius:14px;padding:8px 12px;white-space:pre-wrap">${esc(m.body)}<div style="font-size:12px;opacity:.75;margin-top:2px">${m.direction === 'in' ? esc(them) : esc(m.sent_by || 'Automatic text')} · ${dt(m.created_at)}</div></div>`).join('') || '<p class="muted" style="margin:0">No texts yet.</p>'}</div>
+  ${flash ? `<p style="margin:0 0 10px;color:${flash === 'ok' ? '#2e7d32' : '#c62828'}"><b>${flash === 'ok' ? 'Text sent and saved to this record.' : `Text not sent: ${esc(flash)}`}</b></p>` : ''}
+  ${canText ? `<form method="post" action="${action}" style="display:grid;gap:8px"><textarea name="body" required maxlength="1000" placeholder="Type a text to ${esc(them)}…"></textarea>${needOk ? `<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="ok" value="1" required style="width:18px;height:18px;min-height:0;margin:0"> ${esc(them)} said it's OK to text them</label>` : ''}<div><button>Send text</button></div><p class="muted" style="margin:0;font-size:13px">Sent from the business number. Replies come back here automatically.</p></form>`
+    : `<p class="muted" style="margin:0">${optedOut ? `${label[0].toUpperCase() + label.slice(1)} opted out of texts.` : !smsReady() ? 'Texting is not set up on the server.' : `Add a phone number to text ${label}.`}</p>`}</div>
+  <script>const th = document.getElementById('thread'); if (th) th.scrollTop = th.scrollHeight;</script>`;
 const leadRow = (s, pick) => `<tr class="click">${pick ? `<td style="width:28px"><input type="checkbox" name="ids" value="${s.id}" form="bulkdel" style="width:18px;height:18px;min-height:0;margin:2px 0 0" aria-label="Select lead"></td>` : ''}<td><a href="/admin/lead/${s.id}"><b>${esc(s.address)}</b></a>${s.name ? `<br><span class="muted">${esc(s.name)}</span>` : ''}</td><td><a href="tel:${esc(String(s.phone || '').replace(/\D/g, ''))}">${esc(s.phone)}</a></td><td><span class="pill">${esc(s.status)}</span></td><td>${fuBadge(s)}</td><td class="hide-sm">${esc(s.source)}<br><span class="muted">${ago(s.created_at)}</span></td><td class="hide-sm">${s.last_contacted_at ? ago(s.last_contacted_at) : '<span class="muted">never</span>'}</td><td class="hide-sm">${esc(s.assigned_to || '')}</td></tr>`;
 const leadTable = (rows, pick = false) => `<div class="scroll"><table><tr>${pick ? '<th><input type="checkbox" style="width:18px;height:18px;min-height:0;margin:0" aria-label="Select all" onclick="document.querySelectorAll(\'input[name=ids]\').forEach(c => c.checked = this.checked)"></th>' : ''}<th>Property</th><th>Phone</th><th>Status</th><th>Next follow-up</th><th class="hide-sm">Source</th><th class="hide-sm">Last contact</th><th class="hide-sm">Owner</th></tr>${rows.map(x => leadRow(x, pick)).join('')}</table></div>`;
 
@@ -290,12 +298,7 @@ export function adminRouter(d) {
     const { rows: lv } = await q(`select * from appointments where seller_id = $1 and status = 'booked' and ends_at > now() order by starts_at`, [id]);
     const tl = acts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
     const canText = smsReady() && !!String(s.phone || '').replace(/\D/g, '') && !s.opted_out, needOk = !s.sms_consent && !s.replied_at;
-    const convo = `<div class="card" id="texts"><h2 style="margin-top:0">Text conversation</h2>
-      <div style="max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px" id="thread">${msgs.map(m => `<div style="align-self:${m.direction === 'in' ? 'flex-start' : 'flex-end'};max-width:80%;background:${m.direction === 'in' ? '#eef2f2' : '#0f6b6b'};color:${m.direction === 'in' ? '#1c2629' : '#fff'};border-radius:14px;padding:8px 12px;white-space:pre-wrap">${esc(m.body)}<div style="font-size:12px;opacity:.75;margin-top:2px">${m.direction === 'in' ? esc(s.name || 'Seller') : esc(m.sent_by || 'Automatic text')} · ${dt(m.created_at)}</div></div>`).join('') || '<p class="muted" style="margin:0">No texts yet.</p>'}</div>
-      ${req.query.sms ? `<p style="margin:0 0 10px;color:${req.query.sms === 'ok' ? '#2e7d32' : '#c62828'}"><b>${req.query.sms === 'ok' ? 'Text sent and saved to this lead.' : `Text not sent: ${esc(req.query.sms)}`}</b></p>` : ''}
-      ${canText ? `<form method="post" action="/admin/lead/${id}/text" style="display:grid;gap:8px"><textarea name="body" required maxlength="1000" placeholder="Type a text to ${esc(s.name || 'the seller')}…"></textarea>${needOk ? '<label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="ok" value="1" required style="width:18px;height:18px;min-height:0;margin:0"> The seller said it\'s OK to text them</label>' : ''}<div><button>Send text</button></div><p class="muted" style="margin:0;font-size:13px">Sent from the business number. Their replies come back here automatically.</p></form>`
-        : `<p class="muted" style="margin:0">${s.opted_out ? 'This seller opted out of texts (replied STOP).' : !smsReady() ? 'Texting is not set up on the server.' : 'Add a phone number to text this seller.'}</p>`}</div>
-      <script>const th = document.getElementById('thread'); if (th) th.scrollTop = th.scrollHeight;</script>`;
+    const convo = textThread({ msgs, them: s.name || 'Seller', action: `/admin/lead/${id}/text`, flash: req.query.sms, canText, needOk, optedOut: s.opted_out, label: 'this seller' });
     const e = s.estimate, digits = String(s.phone || '').replace(/\D/g, '');
     const nextStatus = ['new', 'replied'].includes(s.status) ? 'contacted' : s.status;
     res.send(page(req, 'Lead', `<p class="muted" style="margin:0"><a href="/admin/leads">← All leads</a></p><h1 style="margin-bottom:6px">${esc(s.address)}</h1>
@@ -446,12 +449,29 @@ export function adminRouter(d) {
     const { rows: [b] } = await q('select * from buyers where id = $1', [+req.params.id || 0]);
     if (!b) return res.sendStatus(404);
     const { rows: acts } = await q('select * from activities where buyer_id = $1 order by created_at desc', [b.id]);
+    const { rows: msgs } = phone10(b.phone).length === 10 ? await q(`select created_at, direction, sent_by, body from messages where seller_id is null and right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1 order by created_at`, [phone10(b.phone)]) : { rows: [] };
+    const convo = textThread({ msgs, them: b.name || 'Investor', action: `/admin/buyer/${b.id}/text`, flash: req.query.sms, canText: smsReady() && phone10(b.phone).length === 10 && !b.opted_out, needOk: !b.sms_consent && !msgs.some(m => m.direction === 'in'), optedOut: b.opted_out, label: 'this investor' });
     res.send(page(req, 'Investor', `<p class="muted" style="margin:0"><a href="/admin/buyers">← Investors</a></p><h1>${esc(b.name || b.email)}</h1>
-    <div class="row" style="margin-bottom:14px">${b.phone ? `<a class="btn" href="tel:${esc(b.phone.replace(/\D/g, ''))}">Call ${esc(b.phone)}</a>` : ''}<a class="btn btn2" href="mailto:${esc(b.email)}">Email</a><span class="muted">Joined ${dt(b.created_at)}</span></div>
+    <div class="row" style="margin-bottom:14px">${b.phone ? `<a class="btn" href="tel:${esc(b.phone.replace(/\D/g, ''))}">Call ${esc(b.phone)}</a>` : ''}<a class="btn btn2" href="mailto:${esc(b.email)}">Email</a><a class="btn btn2" href="#texts">Text</a><span class="muted">Joined ${dt(b.created_at)}</span></div>
+    ${convo}
     <form class="card" method="post" action="/admin/buyer/${b.id}" style="display:grid;gap:10px"><div class="grid"><label>Name<input name="name" value="${esc(b.name)}"></label><label>Company<input name="company" value="${esc(b.company)}"></label><label>Email<input name="email" value="${esc(b.email)}"></label><label>Phone<input name="phone" value="${esc(b.phone)}"></label><label>Strategy<select name="strategy">${STRATS.map(s => `<option ${s === b.strategy ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label>Max price<select name="max_price">${Object.keys(CAPS).map(s => `<option ${s === b.max_price ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
     <label>Areas<input name="areas" value="${esc(b.areas)}"></label><label>Notes (proof of funds, deals closed, how they like to be contacted)<textarea name="notes">${esc(b.notes)}</textarea></label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="opted_out" style="width:auto;min-height:0" ${b.opted_out ? 'checked' : ''}> Do not send deals</label><div><button>Save</button></div></form>
     ${acts.length ? `<div class="card"><h2 style="margin-top:0">History</h2><ul class="tl">${acts.map(a => `<li><span class="k">${esc(a.kind)}</span> <span class="w">${dt(a.created_at)} · ${esc(a.user_name)}</span>${a.body ? `<div>${esc(a.body)}</div>` : ''}</li>`).join('')}</ul></div>` : ''}`, 'buyers'));
+  });
+  r.post('/buyer/:id/text', async (req, res) => {
+    const id = +req.params.id || 0, body = String(req.body.body || '').trim().slice(0, 1000);
+    const { rows: [b] } = await q('select * from buyers where id = $1', [id]);
+    if (!b) return res.sendStatus(404);
+    const back = m => res.redirect(`/admin/buyer/${id}?sms=${encodeURIComponent(m)}#texts`);
+    if (!body) return back('the message was empty');
+    if (b.opted_out) return back('this investor opted out of texts');
+    const { rows: [{ n }] } = await q(`select count(*)::int n from messages where direction = 'in' and seller_id is null and right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1`, [phone10(b.phone)]);
+    if (!b.sms_consent && !n && req.body.ok !== '1') return back('check the box confirming the investor said it is OK to text them');
+    const r = await sendSms(b.phone, body, null, req.user.name);
+    if (!r.ok) return back(r.error || r.skipped || 'unknown error');
+    await q('update buyers set sms_consent = true where id = $1', [id]);
+    back('ok');
   });
   r.post('/buyer/:id', async (req, res) => {
     const id = +req.params.id || 0, b = req.body, t = (v, n) => String(v || '').trim().slice(0, n);
