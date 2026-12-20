@@ -83,8 +83,9 @@ export const emailReady = () => !!((graphReady() || resendReady() || mailer) && 
 export async function sendEmail({ to, subject, text, html, attachments }) {
   if (!graphReady() && !resendReady() && !mailer) return { skipped: 'email not configured' };
   try {
-    if (graphReady()) await graphSend({ to, subject, text, html, attachments });
-    else if (resendReady()) await resendSend({ to, subject, text, html, attachments });
+    // Resend first when it's set up; the Microsoft app is mainly for reading the company mailbox (email-in.js).
+    if (resendReady()) await resendSend({ to, subject, text, html, attachments });
+    else if (graphReady()) await graphSend({ to, subject, text, html, attachments });
     else await mailer.sendMail({ from: env.FROM_EMAIL || env.SMTP_USER, to, subject, text, html, attachments });
     return { ok: true };
   } catch (e) {
