@@ -63,16 +63,27 @@ setTimeout(() => {
   sendEmail({ to: env.EMAIL_TEST_TO, subject: `Test email from ${INVESTOR_BRAND}`, text: `This is a test from the ${INVESTOR_BRAND} / ${BRAND} website server.\n\nIf you're reading this, outgoing email works: password resets, welcome emails, deal approvals and lead alerts will send from ${env.FROM_EMAIL || env.SMTP_USER}.\n\nSent ${new Date().toLocaleString('en-US', { timeZone: 'America/Chicago' })} Central.` })
     .then(r => console.log(`email: test to ${env.EMAIL_TEST_TO}: ${r.ok ? 'SENT' : 'NOT SENT ' + (r.error || r.skipped)}`));
 }, 3000);
-if (mailer && !(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET)) {
+if (mailer && !(env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET) && !env.RESEND_API_KEY) {
   mailer.verify().then(() => console.log(`email: SMTP login OK (${env.SMTP_USER} via ${env.SMTP_HOST})`)).catch(e => console.error(`email: SMTP login FAILED (${env.SMTP_USER} via ${env.SMTP_HOST}): ${e.message}`));
 }
 
-export const emailReady = () => !!((graphReady() || mailer) && env.ALERT_EMAIL);
+// Resend (resend.com): API key instead of a mailbox password. Set RESEND_API_KEY and FROM_EMAIL.
+const resendReady = () => !!(env.RESEND_API_KEY && env.FROM_EMAIL);
+async function resendSend({ to, subject, text, html, attachments }) {
+  const body = { from: env.FROM_EMAIL, to: String(to).split(',').map(a => a.trim()).filter(Boolean), subject, ...(html ? { html } : {}), ...(text ? { text } : {}) };
+  if (env.REPLY_TO) body.reply_to = env.REPLY_TO;
+  if (attachments?.length) body.attachments = attachments.map(a => ({ filename: a.filename, content: Buffer.from(a.content).toString('base64') }));
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`Resend send failed: ${j.message || j.name || r.status}`); }
+}
+
+export const emailReady = () => !!((graphReady() || resendReady() || mailer) && env.ALERT_EMAIL);
 
 export async function sendEmail({ to, subject, text, html, attachments }) {
-  if (!graphReady() && !mailer) return { skipped: 'email not configured' };
+  if (!graphReady() && !resendReady() && !mailer) return { skipped: 'email not configured' };
   try {
     if (graphReady()) await graphSend({ to, subject, text, html, attachments });
+    else if (resendReady()) await resendSend({ to, subject, text, html, attachments });
     else await mailer.sendMail({ from: env.FROM_EMAIL || env.SMTP_USER, to, subject, text, html, attachments });
     return { ok: true };
   } catch (e) {
