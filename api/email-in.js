@@ -144,14 +144,18 @@ const list = rows => `<ul class="tl">${rows.map(m => `<li><span class="k">${m.di
 
 // ---------- Resend receiving ----------
 // Resend signs webhooks the Svix way: HMAC-SHA256 over "id.timestamp.body" with the base64 secret after "whsec_".
+// Two Resend teams: 4 Neighbors (RESEND_WEBHOOK_SECRET_SELLERS + RESEND_API_KEY_SELLERS) and Nashville Unlisted
+// (RESEND_WEBHOOK_SECRET + RESEND_API_KEY). Returns the API key of the team whose secret signed the webhook.
 function resendSignatureOk(req, raw) {
-  const secret = String(env.RESEND_WEBHOOK_SECRET || '');
   const id = req.get('svix-id'), ts = req.get('svix-timestamp'), sigs = String(req.get('svix-signature') || '');
-  if (!secret || !id || !ts || !sigs) return false;
-  if (Math.abs(Date.now() / 1000 - Number(ts)) > 600) return false;
-  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
-  const want = crypto.createHmac('sha256', key).update(`${id}.${ts}.${raw}`).digest();
-  return sigs.split(' ').some(p => { const b = Buffer.from(p.split(',')[1] || '', 'base64'); return b.length === want.length && crypto.timingSafeEqual(b, want); });
+  if (!id || !ts || !sigs || Math.abs(Date.now() / 1000 - Number(ts)) > 600) return null;
+  for (const [secret, apiKey] of [[env.RESEND_WEBHOOK_SECRET_SELLERS, env.RESEND_API_KEY_SELLERS || env.RESEND_API_KEY], [env.RESEND_WEBHOOK_SECRET, env.RESEND_API_KEY]]) {
+    if (!secret) continue;
+    const key = Buffer.from(String(secret).replace(/^whsec_/, ''), 'base64');
+    const want = crypto.createHmac('sha256', key).update(`${id}.${ts}.${raw}`).digest();
+    if (sigs.split(' ').some(p => { const b = Buffer.from(p.split(',')[1] || '', 'base64'); return b.length === want.length && crypto.timingSafeEqual(b, want); })) return apiKey;
+  }
+  return null;
 }
 const bare = v => { const m = String(v || '').match(/<([^>]+)>/); return (m ? m[1] : String(v || '')).trim().toLowerCase(); };
 const nameOf = v => { const m = String(v || '').match(/^\s*"?([^"<]*?)"?\s*</); return m && m[1] ? m[1].trim() : null; };
@@ -159,12 +163,13 @@ const htmlText = h => String(h || '').replace(/<(br|\/p|\/div|\/li|\/tr)[^>]*>/g
 
 export async function resendInbound(req, res) {
   const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
-  if (!resendSignatureOk(req, raw)) return res.sendStatus(401);
+  const apiKey = resendSignatureOk(req, raw);
+  if (!apiKey) { console.error('[email] Resend webhook with a bad or unknown signature'); return res.sendStatus(401); }
   let ev; try { ev = JSON.parse(raw); } catch { return res.sendStatus(400); }
   res.sendStatus(200);
   if (ev.type !== 'email.received' || !ev.data?.email_id) return;
   try {
-    const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(ev.data.email_id)}`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${env.RESEND_API_KEY}` } });
+    const r = await fetch(`https://api.resend.com/emails/receiving/${encodeURIComponent(ev.data.email_id)}`, { signal: AbortSignal.timeout(30e3), headers: { Authorization: `Bearer ${apiKey}` } });
     const m = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`Resend fetch failed: ${m.message || r.status}`);
     let from = bare(m.from || ev.data.from), fromName = nameOf(m.from);
@@ -189,7 +194,7 @@ export async function resendInbound(req, res) {
     console.log(`[email] received from ${from} via Resend${who.sellerId ? ` (lead #${who.sellerId})` : who.buyerId ? ` (investor #${who.buyerId})` : ' (unmatched)'}`);
   } catch (e) { status.resendError = e.message; console.error('[email] Resend inbound', e.message); }
 }
-export const resendInboundReady = () => !!(env.RESEND_API_KEY && env.RESEND_WEBHOOK_SECRET);
+export const resendInboundReady = () => !!((env.RESEND_API_KEY || env.RESEND_API_KEY_SELLERS) && (env.RESEND_WEBHOOK_SECRET || env.RESEND_WEBHOOK_SECRET_SELLERS));
 
 export function emailAdmin() {
   return (r, { page }) => {

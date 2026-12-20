@@ -73,11 +73,11 @@ const resendReady = () => !!(env.RESEND_API_KEY && env.FROM_EMAIL);
 // Two brands, two senders: email to sellers comes from Four Neighbors (FROM_EMAIL_SELLERS), everything for
 // investors and the Nashville Unlisted site comes from FROM_EMAIL.
 export const SELLER_FROM = env.FROM_EMAIL_SELLERS || `${BRAND} <info@4neighborshomebuyers.com>`;
-async function resendSend({ to, subject, text, html, attachments, from }) {
+async function resendSend({ to, subject, text, html, attachments, from, apiKey }) {
   const body = { from: from || env.FROM_EMAIL, to: String(to).split(',').map(a => a.trim()).filter(Boolean), subject, ...(html ? { html } : {}), ...(text ? { text } : {}) };
   if (env.REPLY_TO && !from) body.reply_to = env.REPLY_TO;
   if (attachments?.length) body.attachments = attachments.map(a => ({ filename: a.filename, content: Buffer.from(a.content).toString('base64') }));
-  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${apiKey || env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(`Resend send failed: ${j.message || j.name || r.status}`); }
 }
 
@@ -89,7 +89,7 @@ export async function sendEmail({ to, subject, text, html, attachments, brand })
   try {
     // Resend first when it's set up; the Microsoft app is mainly for reading the company mailbox (email-in.js).
     if (resendReady() && brand === 'sellers') {
-      try { await resendSend({ to, subject, text, html, attachments, from: SELLER_FROM }); }
+      try { await resendSend({ to, subject, text, html, attachments, from: SELLER_FROM, apiKey: env.RESEND_API_KEY_SELLERS }); }
       catch (e) { console.error('email from', SELLER_FROM, 'failed, sending from FROM_EMAIL instead:', e.message); await resendSend({ to, subject, text, html, attachments }); }
     } else if (resendReady()) await resendSend({ to, subject, text, html, attachments });
     else if (graphReady()) await graphSend({ to, subject, text, html, attachments });
