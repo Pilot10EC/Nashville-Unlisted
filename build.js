@@ -257,7 +257,7 @@ write('index.html', homePage());
 write('es/index.html', spanishPage());
 write(HUB + 'index.html', hubPage());
 // Landing page for Facebook ads (noindex). Set META_PIXEL_ID to turn on ad tracking, on this page only.
-const META_PIXEL_ID = '';
+const META_PIXEL_ID = '1119771571108932';
 const pixel = META_PIXEL_ID ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>` : '';
 write('cash-offer/index.html', shell({ title: 'Get a cash offer | Four Neighbors Home Buyers', desc: 'Get a written cash offer on your Middle Tennessee house, with the math shown.',
   canonical: SITE + '/cash-offer/', robotsVal: 'noindex, follow', schema: [],
