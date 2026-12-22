@@ -15,7 +15,7 @@ const LAUNCH = process.env.LAUNCH === '1';
 const WAVE = Number(process.env.WAVE || 1);
 const BASE = LAUNCH ? '' : PREVIEW;
 const OUT = path.join(__dirname, 'site', LAUNCH ? '' : PREVIEW);
-const PHONE = '(615) 998-4244', TEL = '6159984244', EMAIL = 'info@4neighborshomebuyers.com', FACEBOOK = 'https://www.facebook.com/profile.php?id=61597702927307';
+const PHONE = '(615) 314-2897', TEL = '6153142897', EMAIL = 'info@4neighborshomebuyers.com', FACEBOOK = 'https://www.facebook.com/profile.php?id=61597702927307';
 const HUB = '/sell-my-house-fast/';
 const REGIONS = ['Middle Tennessee']; // seller site covers Middle Tennessee only (Dec 2026)
 const DROPPED = ['East Tennessee', 'West Tennessee']; // old county URLs redirect to the hub
@@ -31,7 +31,7 @@ const all = REGIONS.flatMap(region => COUNTIES[region].map(([name, seat, towns, 
 
 const BUSINESS = {
   '@type': 'LocalBusiness', '@id': SITE + '/#business', name: 'Four Neighbors Home Buyers',
-  url: SITE + '/', telephone: '+1-615-998-4244', email: EMAIL, sameAs: [FACEBOOK], logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
+  url: SITE + '/', telephone: '+1-615-314-2897', email: EMAIL, sameAs: [FACEBOOK], logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
   description: 'Local cash home buyers. We buy houses as-is in every Middle Tennessee county, with no fees or commissions and the offer math shown in writing.',
   areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' },
   founder: ['Jacob Myatt', 'Ryan Craig'].map(n => ({ '@type': 'Person', name: n })),
