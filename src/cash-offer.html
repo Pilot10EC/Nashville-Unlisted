@@ -1,0 +1,36 @@
+<style>select{font:16px "Public Sans",sans-serif;min-height:50px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;width:100%;background:#fff;color:var(--ink)}</style>
+<main><section class="hero band"><div class="wrap">
+<div><p class="eyebrow">Local home buyers in Middle Tennessee</p>
+<h1>Get a cash offer with the math shown</h1>
+<p class="lede">See the value after repairs, the repair costs and our costs, all in writing. Then compare it with listing and decide.</p>
+<ul class="ticks"><li>We buy as-is. No repairs or cleaning.</li><li>No showings and no commissions</li><li>You pick the closing date</li><li>No obligation</li></ul>
+<p class="fine">Cash offers are usually below full market value.</p></div>
+<form class="qcard" id="adForm" novalidate><h2>Tell us about the house</h2>
+<label>Property address<input name="address" required autocomplete="street-address" placeholder="Street and city"></label>
+<label>County<select name="county" required><option value="">Choose one</option>{{COUNTIES}}<option>Somewhere else</option></select></label>
+<label>Do you own the house?<select name="owner" required><option value="">Choose one</option><option>Yes</option><option>I co-own or inherited it</option><option>No</option></select></label>
+<label>When would you like to sell?<select name="timeline" required><option value="">Choose one</option><option>As soon as possible</option><option>1 to 3 months</option><option>More than 3 months</option><option>Just looking</option></select></label>
+<label>Name<input name="name" required autocomplete="name"></label>
+<label>Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="(615) 000-0000"></label>
+<label class="cons"><input type="checkbox" name="sms_consent"> Text me about my offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+<button class="btn" type="submit" style="width:100%;margin-top:14px">Get my offer</button>
+<p class="fine">We never sell your information. <a href="{{BASE}}/privacy/">Privacy policy</a></p>
+<div class="ok" role="status"></div></form></div></section>
+<section class="band"><div class="wrap"><h2>What happens next</h2><div class="cols">
+<div class="card"><h3>1. Ryan calls you</h3><p>Usually within one business day.</p></div>
+<div class="card"><h3>2. We see the house</h3><p>The visit takes about 30 to 45 minutes.</p></div>
+<div class="card"><h3>3. You get a written offer</h3><p>If you accept, a licensed local title company handles the closing.</p></div></div>
+<p class="fine" style="margin-top:22px">We're investors, not your agent. We may buy the house ourselves or assign the contract to another buyer. We tell you this in writing before you sign.</p></div></section></main>
+<script>
+(()=>{const f=document.getElementById('adForm'),ok=f.querySelector('.ok'),btn=f.querySelector('button'),u=new URLSearchParams(location.search);
+f.addEventListener('input',e=>e.target.classList.remove('bad'));
+f.addEventListener('submit',async e=>{e.preventDefault();
+const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
+const d=Object.fromEntries(new FormData(f)),ad=['utm_campaign','utm_term','utm_content'].map(k=>u.get(k)).filter(Boolean).join(' / ').slice(0,200);
+const notes=[u.get('utm_source')==='facebook'?'FACEBOOK AD LEAD'+(ad?': '+ad:''):'Cash offer page','County: '+d.county,'Owner: '+d.owner,'Timeline: '+d.timeline].join('\n');
+btn.disabled=true;btn.textContent='Sending…';
+try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address:d.address,name:d.name,phone:d.phone,sms_consent:!!d.sms_consent,notes})});if(!r.ok)throw 0;
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will call you, usually within one business day. Want to talk now? Call <a href="tel:6153142897">(615) 314-2897</a>.';f.reset();if(window.fbq)fbq('track','Lead');}
+catch(_){ok.innerHTML='<b>Our form hit a snag.</b> Please call or text Ryan at <a href="tel:6153142897">(615) 314-2897</a>.';}
+ok.classList.add('show');btn.disabled=false;btn.textContent='Get my offer';});})();
+</script>

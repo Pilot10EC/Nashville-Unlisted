@@ -97,7 +97,7 @@ ${schema.map(ld).join('\n')}
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
 ${body}
-<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
 ${FORM_JS}
 </body>
 </html>
@@ -120,7 +120,7 @@ const offerForm = (county) => `<form class="qcard offer" novalidate>
 <label>Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="(615) 000-0000"></label>
 <label class="cons"><input type="checkbox" name="sms_consent"> Text me about my offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
 <button class="btn" type="submit" style="width:100%;margin-top:14px">Get my offer</button>
-<p class="fine">No obligation. We never sell or share your information.</p>
+<p class="fine">No obligation. We never sell your information. <a href="${BASE}/privacy/">Privacy policy</a></p>
 <div class="ok" role="status"></div>
 </form>`;
 
@@ -256,6 +256,14 @@ else fs.rmSync(path.join(__dirname, 'site', HUB), { recursive: true, force: true
 write('index.html', homePage());
 write('es/index.html', spanishPage());
 write(HUB + 'index.html', hubPage());
+// Landing page for Facebook ads (noindex). Set META_PIXEL_ID to turn on ad tracking, on this page only.
+const META_PIXEL_ID = '';
+const pixel = META_PIXEL_ID ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>` : '';
+write('cash-offer/index.html', shell({ title: 'Get a cash offer | Four Neighbors Home Buyers', desc: 'Get a written cash offer on your Middle Tennessee house, with the math shown.',
+  canonical: SITE + '/cash-offer/', robotsVal: 'noindex, follow', schema: [],
+  body: pixel + fs.readFileSync(path.join(__dirname, 'src/cash-offer.html'), 'utf8').replace(/\{\{BASE\}\}/g, BASE).replace('{{COUNTIES}}', all.map(c => c.name).sort().map(n => `<option>${esc(n)}</option>`).join('')) }));
+write('privacy/index.html', shell({ title: 'Privacy Policy | Four Neighbors Home Buyers', desc: 'What Four Neighbors Home Buyers collects from homeowners, how we use it and who sees it.',
+  canonical: SITE + '/privacy/', robotsVal: robots(true), schema: [], body: fs.readFileSync(path.join(__dirname, 'src/privacy.html'), 'utf8').replace('Our homeowner website does not currently use advertising or analytics cookies.', m => META_PIXEL_ID ? 'Our cash offer page, which our Facebook and Instagram ads link to, uses the Meta Pixel. It uses cookies to tell Meta that someone visited the page or sent the form, so we can measure and improve our ads. We do not use it to send Meta your name, phone number or address. You can limit this in your Facebook ad settings or by blocking cookies. We do not use advertising or analytics cookies on our other homeowner pages.' : m).replace('<h1>', '<style>main h2{font-size:24px;margin-top:1.5em}</style><h1>') }));
 for (const c of all) write(c.url + 'index.html', countyPage(c));
 // Counties we no longer serve: keep the old URLs working by sending visitors (and Google) to the hub.
 for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
@@ -264,7 +272,7 @@ for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
 }
 
 if (LAUNCH) {
-  const urls = ['/', '/es/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
+  const urls = ['/', '/es/', '/privacy/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   fs.rmSync(path.join(__dirname, 'site', PREVIEW), { recursive: true, force: true });
