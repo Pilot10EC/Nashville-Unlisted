@@ -15,7 +15,7 @@ const API = 'https://nashville-unlisted-api.onrender.com/api/leads/seller';
 // Give a funnel its own tracking number by changing phone + tel here.
 const FUNNELS = {
   '615offer': { domain: '615offer.com', phone: '(615) 314-2897', tel: '6153142897',
-    title: 'Get your written 615 offer', desc: 'Get a written cash offer on your Nashville area house, with the math shown.' },
+    title: 'Get a cash offer on your house in the 615 area code', desc: 'A written cash offer on your Nashville area house, with the math shown. No repairs, no fees, no obligation.' },
   '615buys': { domain: '615buys.com', phone: '(615) 314-2897', tel: '6153142897',
     title: 'We buy houses in the 615 area code', desc: 'Local owners buying houses as-is across the 615 area code. Call, text or send the address.' },
 };
@@ -39,7 +39,7 @@ input[aria-invalid=true]{border-color:var(--bad)}.err{color:var(--bad);font-weig
 .done{font-size:18px}.done h2{margin-bottom:.4em}[hidden]{display:none!important}
 .sheet{width:100%;border-collapse:collapse;font-size:18px;font-variant-numeric:tabular-nums}.sheet td{padding:13px 0;border-bottom:1px solid var(--line)}.sheet td:last-child{text-align:right;font-weight:700;white-space:nowrap;padding-left:14px}.sheet tr:last-child td{border-bottom:0;border-top:3px solid var(--ink);font-weight:800;font-size:22px}
 .plain{list-style:none;margin:0;padding:0}.plain li{padding:14px 0;border-bottom:1px solid var(--line)}.plain li:last-child{border:0}.plain b{display:block}
-.soft{background:var(--soft)}.teal{background:var(--teal);color:#fff}.teal .lede{color:#e2f0ef}.teal h1{color:#fff}.nb{white-space:nowrap}.teal em{font-style:normal;color:var(--gold)}.towns{font-weight:600;max-width:32em;margin-bottom:1.4em}
+.soft{background:var(--soft)}.teal{background:var(--teal);color:#fff}.teal .lede{color:#e2f0ef}.teal h1{color:#fff}.nb{white-space:nowrap}h1 em{font-style:normal;color:var(--teal)}.teal em{font-style:normal;color:var(--gold)}.towns{font-weight:600;max-width:32em;margin-bottom:1.4em}
 .photo{background:linear-gradient(90deg,#083c3cf0 0%,#083c3cd9 50%,#083c3c99 100%),#0b4f4f url("https://images.unsplash.com/photo-1625602812206-5ec545ca1231?auto=format&fit=crop&w=1600&q=70") center/cover}
 footer{background:var(--deep);color:#cfe5e3;padding:34px max(5vw,18px) 40px;font-size:14px}footer a{color:#fff}
 .callbar{display:none}
@@ -58,16 +58,17 @@ const trap = `<input name="website" tabindex="-1" autocomplete="off" aria-hidden
 
 const BODY = {
   '615offer': f => `<section class="band first soft"><div class="wrap two"><div>
-<h1>Get your written 615 offer.</h1>
-<p class="lede">We'll look at your house, put a cash offer on paper, and show you every number behind it. Keep it, compare it, or say no.</p></div>
+<h1>Get a cash offer on your house in the <span class="nb"><em>615</em> area code</span></h1>
+<p class="lede">Sell as-is, with no repairs, no commissions and no closing costs. You get the offer in writing, with the math shown, and you're free to say no.</p>
+<p class="towns">Nashville, Murfreesboro, Franklin, Hendersonville, Gallatin, Lebanon, Smyrna and everywhere in between.</p></div>
 <form id="lead" novalidate>
 <div data-step="1"><h2>Where's the house?</h2>
 <label>Property address<input name="address" autocomplete="street-address" placeholder="Street and city" aria-describedby="e1"></label><p class="err" id="e1" role="alert"></p>
-<button class="btn" type="button" id="next">Start my offer</button></div>
+<button class="btn" type="button" id="next">Get my cash offer</button></div>
 <div data-step="2" hidden><h2>How do we reach you?</h2><p class="fine" id="where"></p>
 <label>Name<input name="name" autocomplete="name"></label>
 <label>Phone<input name="phone" type="tel" autocomplete="tel" placeholder="(615) 000-0000" aria-describedby="e2"></label><p class="err" id="e2" role="alert"></p>
-${consent}<button class="btn" type="submit">Get my written offer</button><button class="link" type="button" id="back">Change the address</button></div>
+${consent}<button class="btn" type="submit">Send my request</button><button class="link" type="button" id="back">Change the address</button></div>
 ${trap}${fine}</form></div></section>
 <section class="band"><div class="wrap two"><div><h2>We show you the math</h2>
 <p class="lede">Most cash buyers hand you a number. We hand you the sheet it came from, so you can check it yourself.</p>
