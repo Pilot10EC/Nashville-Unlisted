@@ -7,6 +7,11 @@ Website for nashvilleunlisted.com — static site hosted on Render.
 Content lives in `src/`. Run `node build.js` to rebuild the private preview (all pages noindex).
 See `LAUNCH.md` for going live, domains and county-page waves.
 
+## Sales funnels (615offer.com, 615buys.com)
+
+One-page sites in `funnels/`, built by `node build-funnels.js` (edit that file, not `funnels/`). Leads reach
+Boaz with the domain as their source. Add `?c=name` to a link or QR code to record a campaign in the notes.
+
 ## Boaz (admin CRM) — `api/`
 
 - **Transactions** (`/admin/tc`): transaction coordinator for assignments, double closes and novations.

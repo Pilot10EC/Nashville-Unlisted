@@ -25,7 +25,7 @@ const plusDays = n => centralMorning(ymd(new Date(Date.now() + n * 864e5)));
 
 export const OPEN = ['new', 'replied', 'contacted', 'walkthrough set', 'offer made', 'under contract', 'nurture'];
 export const STATUSES = [...OPEN, 'closed', 'dead'];
-const SOURCES = ['website form', 'photo estimator', 'phone call', 'text', 'email', 'referral', 'driving for dollars', 'mailer', 'other'];
+const SOURCES = ['website form', '615offer.com', '615buys.com', 'photo estimator', 'phone call', 'text', 'email', 'referral', 'driving for dollars', 'mailer', 'other'];
 const KINDS = ['Call', 'Text', 'Voicemail', 'Email', 'Walkthrough', 'Offer sent', 'Note'];
 const STRATS = ['Fix and flip', 'Buy and hold', 'BRRRR', 'New construction / lots', 'Wholesale'];
 const CAPS = { 'Under $150K': 150000, '$150K–$250K': 250000, '$250K–$400K': 400000, '$400K+': Infinity };

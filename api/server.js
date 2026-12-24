@@ -18,7 +18,7 @@ app.disable('x-powered-by');
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 8 } });
 
 // ---- CORS for the website ----
-const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://4neighborshomebuyers.com,https://www.4neighborshomebuyers.com,https://nashvilleunlisted.com,https://www.nashvilleunlisted.com,https://nashville-unlisted.onrender.com,https://deals.nashvilleunlisted.com,https://nashville-unlisted-deals.onrender.com').split(',').map(s => s.trim());
+const ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://4neighborshomebuyers.com,https://www.4neighborshomebuyers.com,https://nashvilleunlisted.com,https://www.nashvilleunlisted.com,https://nashville-unlisted.onrender.com,https://deals.nashvilleunlisted.com,https://nashville-unlisted-deals.onrender.com,https://615offer.com,https://www.615offer.com,https://615buys.com,https://www.615buys.com,https://funnel-615offer.onrender.com,https://funnel-615buys.onrender.com').split(',').map(s => s.trim());
 app.use('/api', (req, res, next) => {
   const o = req.get('origin');
   if (o && (ORIGINS.includes(o) || /^http:\/\/localhost(:\d+)?$/.test(o))) {
@@ -81,12 +81,14 @@ async function afterSellerSaved(s, extraLines = []) {
   }
 }
 
+const FUNNELS = ['615offer.com', '615buys.com'];
 app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10, 3600e3), async (req, res) => {
   try {
     const b = req.body || {};
     const address = clean(b.address, 200), phone = clean(b.phone, 40);
     if (!address || !normalizePhone(phone)) return res.status(400).json({ error: b.lang === 'es' ? 'Escriba la dirección de la propiedad y un número de teléfono válido.' : 'Please enter the property address and a valid phone number.' });
-    let source = 'website form', notes = clean(b.notes, 2000);
+    // The one-page funnels (build-funnels.js) say which domain the lead came from.
+    let source = FUNNELS.includes(b.funnel) ? b.funnel : 'website form', notes = clean(b.notes, 2000);
     if (b.qualify && typeof b.qualify === 'object') {
       const v = k => clean(b.qualify[k], 200);
       const fit = visitFit(b.qualify);

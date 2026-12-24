@@ -14,6 +14,28 @@ projects:
               - 4neighborshomebuyers.com
               - www.4neighborshomebuyers.com
 
+          # Sales funnel: 615offer.com (mail, door hangers, radio). Built by build-funnels.js
+          - type: web
+            runtime: static
+            name: funnel-615offer
+            branch: main
+            buildCommand: echo "static site"
+            staticPublishPath: ./funnels/615offer
+            domains:
+              - 615offer.com
+              - www.615offer.com
+
+          # Sales funnel: 615buys.com (yard signs, trucks, cards). Built by build-funnels.js
+          - type: web
+            runtime: static
+            name: funnel-615buys
+            branch: main
+            buildCommand: echo "static site"
+            staticPublishPath: ./funnels/615buys
+            domains:
+              - 615buys.com
+              - www.615buys.com
+
           # Investor site: Nashville Unlisted (nashvilleunlisted.com)
           - type: web
             runtime: static
