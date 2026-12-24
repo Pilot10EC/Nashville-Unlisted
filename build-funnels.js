@@ -17,7 +17,7 @@ const FUNNELS = {
   '615offer': { domain: '615offer.com', phone: '(615) 314-2897', tel: '6153142897',
     title: 'Get your written 615 offer', desc: 'Get a written cash offer on your Nashville area house, with the math shown.' },
   '615buys': { domain: '615buys.com', phone: '(615) 314-2897', tel: '6153142897',
-    title: 'We buy 615 houses as-is', desc: 'Local owners buying Nashville area houses as-is. Call, text or send the address.' },
+    title: 'We buy houses in the 615 area code', desc: 'Local owners buying houses as-is across the 615 area code. Call, text or send the address.' },
 };
 
 const CSS = `:root{color-scheme:light;--ink:#1c2629;--muted:#4d5b5e;--soft:#fbf3e6;--line:#dccfb8;--teal:#0f6b6b;--deep:#0b4f4f;--gold:#f2b705;--bad:#b3261e}
@@ -39,10 +39,11 @@ input[aria-invalid=true]{border-color:var(--bad)}.err{color:var(--bad);font-weig
 .done{font-size:18px}.done h2{margin-bottom:.4em}[hidden]{display:none!important}
 .sheet{width:100%;border-collapse:collapse;font-size:18px;font-variant-numeric:tabular-nums}.sheet td{padding:13px 0;border-bottom:1px solid var(--line)}.sheet td:last-child{text-align:right;font-weight:700;white-space:nowrap;padding-left:14px}.sheet tr:last-child td{border-bottom:0;border-top:3px solid var(--ink);font-weight:800;font-size:22px}
 .plain{list-style:none;margin:0;padding:0}.plain li{padding:14px 0;border-bottom:1px solid var(--line)}.plain li:last-child{border:0}.plain b{display:block}
-.soft{background:var(--soft)}.teal{background:var(--teal);color:#fff}.teal .lede{color:#e2f0ef}.teal h1{color:#fff}
+.soft{background:var(--soft)}.teal{background:var(--teal);color:#fff}.teal .lede{color:#e2f0ef}.teal h1{color:#fff}.nb{white-space:nowrap}.teal em{font-style:normal;color:var(--gold)}.towns{font-weight:600;max-width:32em;margin-bottom:1.4em}
+.photo{background:linear-gradient(90deg,#083c3cf0 0%,#083c3cd9 50%,#083c3c99 100%),#0b4f4f url("https://images.unsplash.com/photo-1625602812206-5ec545ca1231?auto=format&fit=crop&w=1600&q=70") center/cover}
 footer{background:var(--deep);color:#cfe5e3;padding:34px max(5vw,18px) 40px;font-size:14px}footer a{color:#fff}
 .callbar{display:none}
-@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}header img{height:50px}.band.first{padding-top:28px}
+@media(max-width:820px){.photo{background-image:linear-gradient(#083c3ce0,#083c3ce0),url("https://images.unsplash.com/photo-1625602812206-5ec545ca1231?auto=format&fit=crop&w=800&q=60")}.two{grid-template-columns:minmax(0,1fr)}header img{height:50px}.band.first{padding-top:28px}
 .callbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}.callbar .btn{min-height:50px;font-size:17px}.callbar .alt{background:#fff;border-color:var(--teal);color:var(--teal)}}`;
 
 const PROMISE = `<ul class="plain">
@@ -76,9 +77,10 @@ ${trap}${fine}</form></div></section>
 <p class="fine">Made-up numbers for illustration. Yours come from your house and recent sales nearby.</p></div></div></section>
 <section class="band soft"><div class="wrap two"><div><h2>What we put in writing</h2><p class="lede">Ryan calls you, usually within one business day. We visit for 30 to 45 minutes, then you get your offer.</p></div>${PROMISE}</div></section>`,
 
-  '615buys': f => `<section class="band first teal"><div class="wrap two"><div>
-<h1>We buy 615 houses as-is.</h1>
-<p class="lede">Saw our sign? You found the owners. Tell us where the house is and we'll take it from there.</p>
+  '615buys': f => `<section class="band first teal photo"><div class="wrap two"><div>
+<h1>We buy houses in the <span class="nb"><em>615</em> area code</span></h1>
+<p class="lede">Any condition, as-is. No repairs, no commissions and no closing costs. You pick the closing date.</p>
+<p class="towns">Nashville, Murfreesboro, Franklin, Hendersonville, Gallatin, Lebanon, Smyrna and everywhere in between.</p>
 <div style="display:grid;gap:12px;max-width:400px"><a class="btn" href="tel:${f.tel}">Call ${f.phone}</a>
 <a class="btn" style="background:transparent;color:#fff;border-color:#fff" href="sms:${f.tel}?&body=${encodeURIComponent('I saw your sign (615buys.com). The house is at: ')}">Text us the address</a></div></div>
 <form id="lead" novalidate><h2>Or have us call you</h2>
