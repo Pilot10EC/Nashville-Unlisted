@@ -7,6 +7,11 @@ Website for nashvilleunlisted.com — static site hosted on Render.
 Content lives in `src/`. Run `node build.js` to rebuild the private preview (all pages noindex).
 See `LAUNCH.md` for going live, domains and county-page waves.
 
+## Seller guides (`/guides/`)
+
+Articles live in `src/guides.js`. Edit there, then run `LAUNCH=1 WAVE=3 node build.js`. The build makes each page,
+the `/guides/` index, the home page links and the sitemap entries. Update `updated` when facts change.
+
 ## Sales funnels (615offer.com, 615buys.com)
 
 One-page sites in `funnels/`, built by `node build-funnels.js` (edit that file, not `funnels/`). Leads reach

@@ -16,7 +16,9 @@ const WAVE = Number(process.env.WAVE || 1);
 const BASE = LAUNCH ? '' : PREVIEW;
 const OUT = path.join(__dirname, 'site', LAUNCH ? '' : PREVIEW);
 const PHONE = '(615) 314-2897', TEL = '6153142897', EMAIL = 'info@4neighborshomebuyers.com', FACEBOOK = 'https://www.facebook.com/profile.php?id=61597702927307';
+const { guides: GUIDES, updated: GUIDES_UPDATED } = require('./src/guides.js');
 const HUB = '/sell-my-house-fast/';
+const GHUB = '/guides/';
 const REGIONS = ['Middle Tennessee']; // seller site covers Middle Tennessee only (Dec 2026)
 const DROPPED = ['East Tennessee', 'West Tennessee']; // old county URLs redirect to the hub
 
@@ -97,7 +99,7 @@ ${schema.map(ld).join('\n')}
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
 ${body}
-<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}${GHUB}">Seller guides</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
 ${FORM_JS}
 </body>
 </html>
@@ -221,6 +223,72 @@ ${REGIONS.map(r => { const cs = all.filter(c => c.region === r); return `<div cl
     canonical: SITE + HUB, robotsVal: robots(true), schema, body });
 }
 
+// ---------- seller guides (/guides/), content in src/guides.js ----------
+const GUIDE_CSS = `<style>
+.ghead{background:var(--soft)}.ghead .wrap,.gwrap{max-width:760px}.ghead h1{font-size:clamp(30px,4.4vw,46px)}.ghead .meta{font-size:14px;color:var(--muted);margin:14px 0 0}
+.answer{background:#fff;border:1px solid var(--line);border-left:5px solid var(--gold);border-radius:12px;padding:18px 20px;margin-top:20px}.answer b{display:block;color:#b5651d;margin-bottom:4px}.answer p{margin:0;font-size:18px}
+.art h2{margin:1.6em 0 .5em;font-size:clamp(23px,2.8vw,29px)}.art h3{margin:1.4em 0 .4em}.art>:first-child{margin-top:0}.art p{margin:0 0 1em}.art ul,.art ol{margin:0 0 1.2em;padding-left:24px;display:grid;gap:8px}
+.tw{overflow-x:auto;margin:0 0 1.3em;border:1px solid var(--line);border-radius:12px}.tw table{border-collapse:collapse;width:100%;font-size:16px}.tw th,.tw td{text-align:left;vertical-align:top;padding:11px 14px;border-bottom:1px solid var(--line)}.tw thead th{background:var(--soft)}.tw tr:last-child td{border-bottom:0}
+.tw .num td:not(:first-child),.tw .num th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}.tw .sum td{font-weight:800;background:#eaf4f3}
+.formula{background:var(--soft);border-radius:12px;padding:16px 18px;font-weight:700}
+.warn{border:1px solid #e3b9b4;border-left:5px solid #c43d32;border-radius:12px;padding:14px 18px;margin:0 0 1.2em}.help{background:#eaf4f3;border-radius:14px;padding:20px 22px}.help h2{margin-top:0}.help p{margin:0}.help a{font-weight:700;white-space:nowrap}
+.src{border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:14px;color:var(--muted)}.src h2{font-size:16px;margin:0 0 6px}.src ul{margin:0 0 10px;padding-left:18px}
+.gcard{display:block;text-decoration:none;color:inherit}.gcard h3{color:var(--teal);margin-bottom:6px}.gcard:hover{border-color:var(--teal)}.gcard:hover h3{text-decoration:underline}
+.gcta .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,56px);align-items:center}@media(max-width:820px){.gcta .wrap{grid-template-columns:1fr}}
+</style>`;
+const gurl = g => GHUB + g.slug + '/';
+const gdate = new Date(GUIDES_UPDATED + 'T12:00:00Z').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+const gcard = g => `<a class="card gcard" href="${BASE}${gurl(g)}"><h3>${esc(g.title)}</h3><p>${esc(g.blurb)}</p></a>`;
+const crumbLd = items => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([n, u], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE + u })) });
+const guideCta = `<section class="band soft gcta"><div class="wrap"><div>
+<h2>Want a real number for your house?</h2>
+<p class="lede">We'll look at the house, show you the math in writing and tell you if listing would leave you better off. No pressure and no cost.</p>
+<p>Call or text <a href="tel:${TEL}"><b>${PHONE}</b></a></p></div>${offerForm('')}</div></section>`;
+
+function guidePage(g) {
+  const related = g.related.map(s => { const x = GUIDES.find(y => y.slug === s); if (!x) throw new Error(`unknown related guide ${s}`); return x; });
+  const body = `${GUIDE_CSS}<main>
+<article>
+<header class="band ghead"><div class="wrap">
+<p class="crumbs"><a href="${BASE}/">Home</a> › <a href="${BASE}${GHUB}">Seller guides</a></p>
+<h1>${esc(g.title)}</h1>
+<div class="answer"><b>The short answer</b><p>${esc(g.answer)}</p></div>
+<p class="meta">By Four Neighbors Home Buyers · Updated <time datetime="${GUIDES_UPDATED}">${gdate}</time></p>
+</div></header>
+<div class="band"><div class="wrap gwrap art">
+${g.body.trim().replaceAll('{{G}}', BASE + GHUB).replaceAll('{{BASE}}', BASE)}
+<div class="src">${g.sources.length ? `<h2>Sources</h2><ul>${g.sources.map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a></li>`).join('')}</ul>` : ''}
+<p>General information, not legal, tax or financial advice. Laws and prices change. For your situation, talk with a Tennessee attorney, a tax professional or a HUD-approved housing counselor.</p></div>
+</div></div>
+</article>
+${guideCta}
+<section class="band"><div class="wrap"><h2>Keep reading</h2><div class="cols">${related.map(gcard).join('')}</div>
+<p style="margin-top:20px"><a href="${BASE}${GHUB}">See all seller guides</a> · <a href="${BASE}${HUB}">Find your county</a></p></div></section>
+</main>`;
+  const schema = [
+    { '@context': 'https://schema.org', '@type': 'Article', headline: g.title, description: g.desc, image: SITE + '/img/og.jpg',
+      datePublished: g.published || GUIDES_UPDATED, dateModified: GUIDES_UPDATED, mainEntityOfPage: SITE + gurl(g),
+      author: { '@type': 'Organization', name: 'Four Neighbors Home Buyers', url: SITE + '/' },
+      publisher: { '@type': 'Organization', name: 'Four Neighbors Home Buyers', logo: { '@type': 'ImageObject', url: SITE + '/img/logo-teal.png' } } },
+    crumbLd([['Home', '/'], ['Seller guides', GHUB], [g.title, gurl(g)]]),
+  ];
+  return shell({ title: g.seo, desc: g.desc, canonical: SITE + gurl(g), robotsVal: robots(true), schema, body });
+}
+
+function guideHub() {
+  const groups = [...new Set(GUIDES.map(g => g.group))];
+  const body = `${GUIDE_CSS}<main>
+<section class="band ghead"><div class="wrap" style="max-width:1120px"><p class="crumbs"><a href="${BASE}/">Home</a> › Seller guides</p>
+<h1>Seller guides for Tennessee homeowners</h1>
+<p class="lede">Straight answers about selling a house, whether you sell to us, list with an agent or decide to stay put.</p></div></section>
+<section class="band"><div class="wrap">${groups.map((n, i) => `<div${i ? ' style="margin-top:44px"' : ''}><h2>${esc(n)}</h2><div class="cols">${GUIDES.filter(g => g.group === n).map(gcard).join('')}</div></div>`).join('')}</div></section>
+${guideCta}
+</main>`;
+  return shell({ title: 'Seller Guides for Tennessee Homeowners | Four Neighbors Home Buyers',
+    desc: 'Free guides on selling a house in Tennessee: as-is sales, cash offers, inherited houses, tenants, repairs, foundation problems and foreclosure.',
+    canonical: SITE + GHUB, robotsVal: robots(true), schema: [crumbLd([['Home', '/'], ['Seller guides', GHUB]])], body });
+}
+
 // ---------- home ----------
 function homePage() {
   let h = fs.readFileSync(path.join(__dirname, 'src/home.html'), 'utf8');
@@ -235,7 +303,8 @@ function homePage() {
   <div class="counties">${REGIONS.map(r => `<div><b>${r}</b>${all.filter(c => c.region === r).map(c => `<a href="${BASE}${c.url}">${esc(c.name)}</a>`).join(', ')}</div>`).join('')}</div></div>
 </section>`;
   h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE)
-    .replace('{{SCHEMA}}', schema).replace('{{AREAS}}', areas);
+    .replace('{{SCHEMA}}', schema).replace('{{AREAS}}', areas)
+    .replace('{{GUIDES}}', GUIDES.map(g => `<li><a href="${BASE}${gurl(g)}">${esc(g.title)}</a></li>`).join(''));
   if (/\{\{/.test(h)) throw new Error('unfilled placeholder in home');
   return h;
 }
@@ -256,6 +325,9 @@ else fs.rmSync(path.join(__dirname, 'site', HUB), { recursive: true, force: true
 write('index.html', homePage());
 write('es/index.html', spanishPage());
 write(HUB + 'index.html', hubPage());
+if (LAUNCH) fs.rmSync(path.join(__dirname, 'site', GHUB), { recursive: true, force: true });
+write(GHUB + 'index.html', guideHub());
+for (const g of GUIDES) write(gurl(g) + 'index.html', guidePage(g));
 // Landing page for Facebook ads (noindex). Set META_PIXEL_ID to turn on ad tracking, on this page only.
 const META_PIXEL_ID = '1119771571108932';
 const pixel = META_PIXEL_ID ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>` : '';
@@ -272,7 +344,7 @@ for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
 }
 
 if (LAUNCH) {
-  const urls = ['/', '/es/', '/privacy/', HUB, ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
+  const urls = ['/', '/es/', '/privacy/', HUB, GHUB, ...GUIDES.map(gurl), ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
   write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   fs.rmSync(path.join(__dirname, 'site', PREVIEW), { recursive: true, force: true });
