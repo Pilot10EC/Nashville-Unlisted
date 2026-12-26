@@ -351,8 +351,8 @@ function partnerPage() {
   const profit = x.sale - x.costs - x.reno - x.start, yours = profit * x.share;
   if (profit <= 0) throw new Error('partnership example has no profit');
   const rows = [['The fixed-up house sells for', usd(x.sale)], ['Agent and closing costs', '− ' + usd(x.costs)], ['Our renovation cost, paid back to us', '− ' + usd(x.reno)],
-    ['Starting value of your house, agreed on before the work <small>This part is yours first</small>', '− ' + usd(x.start)], ['Profit to split', usd(profit), 1], ['Your half of the profit', usd(yours)],
-    ['Your total: starting value plus your half', usd(x.start + yours), 1]];
+    ['Your agreed amount <small>What you told us you need out of the house</small>', '− ' + usd(x.start)], ['Left over to split 50/50', usd(profit), 1], ['Your half', usd(yours)],
+    ['Your total: agreed amount plus your half', usd(x.start + yours), 1]];
   return shell({ title: p.title, desc: p.desc, canonical: SITE + PART, robotsVal: robots(true),
     schema: [{ '@context': 'https://schema.org', '@type': 'Service', name: 'Renovation partnership', url: SITE + PART, description: p.desc, areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' }, provider: { '@id': SITE + '/#business' } }, faqLd(p.faqs), breadcrumb(['Renovation partnership', PART])],
     body: fill(p.body).replace('{{FORM}}', partnerForm).replace('{{FAQS}}', () => faqHtml(p.faqs))
