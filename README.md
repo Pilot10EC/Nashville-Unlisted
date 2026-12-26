@@ -17,7 +17,8 @@ the `/guides/` index, the home page links and the sitemap entries. Update `updat
 - `/sell-my-house-fast/nashville-tn/` and `/repair-estimate/` content is in `src/nashville.js`. The estimator form and
   script (`src/estimator.*`) are shared with the home page.
 - `GA_ID` in `build.js` is the seller site's Google Analytics ID. Blank means no Google tag. Setting it also updates the
-  privacy policy. Every lead form sends `generate_lead`.
+  privacy policy. Every lead form sends `generate_lead`; taps on
+  phone and text links send `contact_click`.
 - `src/lastmod.json` holds the sitemap dates. The build updates it only when a page's visible content changes. Commit it.
 
 ## Sales funnels (615offer.com, 615buys.com)
