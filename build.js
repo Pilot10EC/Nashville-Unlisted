@@ -21,6 +21,8 @@ const HUB = '/sell-my-house-fast/';
 const GHUB = '/guides/';
 const NASH = HUB + 'nashville-tn/';
 const EST = '/repair-estimate/';
+const PART = '/renovation-partnership/';
+const PARTNER = require('./src/partner.js');
 const NASHVILLE = require('./src/nashville.js');
 const TOP = ['Davidson', 'Rutherford', 'Williamson', 'Sumner', 'Wilson']; // linked from the guides and /es/
 // Google Analytics measurement ID for the seller site (G-...). Blank = no Google tag and no analytics cookies.
@@ -109,7 +111,7 @@ ${GTAG}${schema.map(ld).join('\n')}
 <body>
 <header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.webp" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
 ${body}
-<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in Nashville and every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${NASH}">Nashville</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}${EST}">Photo repair estimate</a> · <a href="${BASE}${GHUB}">Seller guides</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in Nashville and every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${NASH}">Nashville</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}${EST}">Photo repair estimate</a> · <a href="${BASE}${PART}">Renovation partnership</a> · <a href="${BASE}${GHUB}">Seller guides</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
 ${FORM_JS}
 </body>
 </html>
@@ -121,8 +123,8 @@ document.querySelectorAll('form.offer').forEach(f=>{const ok=f.querySelector('.o
 f.addEventListener('submit',async e=>{e.preventDefault();const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
 const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;
 try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
-ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.gtag)gtag('event','generate_lead',{form:'cash_offer'});}
-catch(_){ok.innerHTML='<b>Our form hit a snag.</b> <a href="sms:${TEL}?&body='+encodeURIComponent('Cash offer request\\nAddress: '+d.address+'\\nPhone: '+d.phone)+'">Text your details to Ryan</a> or call ${PHONE}.';}
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.gtag)gtag('event','generate_lead',{form:f.dataset.lead||'cash_offer'});}
+catch(_){ok.innerHTML='<b>Our form hit a snag.</b> <a href="sms:${TEL}?&body='+encodeURIComponent((f.dataset.lead?'Partnership request':'Cash offer request')+'\\nAddress: '+d.address+'\\nPhone: '+d.phone)+'">Text your details to Ryan</a> or call ${PHONE}.';}
 ok.classList.add('show');btn.disabled=false;});f.addEventListener('input',e=>e.target.classList.remove('bad'));});
 </script>`;
 
@@ -331,6 +333,32 @@ function estimatePage() {
     body: EST_PARTS.css + fill(n.body).replace('{{FORM}}', () => EST_PARTS.form).replace('{{FAQS}}', () => faqHtml(n.faqs)) + fill(n.script).replace('{{EST_JS}}', () => EST_PARTS.js) });
 }
 
+// ---------- renovation partnership page, content in src/partner.js ----------
+const partnerForm = () => `<form class="qcard offer" novalidate data-lead="partnership">
+<h2>See if your house is a fit</h2>
+<input type="hidden" name="funnel" value="partnership page">
+<label>Your name<input name="name" autocomplete="name"></label>
+<label>Property address<input name="address" required autocomplete="street-address" placeholder="Street and city"></label>
+<label>Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="(615) 000-0000"></label>
+<label>What does the house need? (optional)<input name="notes" placeholder="Kitchen, roof, floors…"></label>
+<label class="cons"><input type="checkbox" name="sms_consent"> Text me about my house (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+<button class="btn" type="submit" style="width:100%;margin-top:14px">Ask about a partnership</button>
+<p class="fine">No obligation. We never sell your information. <a href="${BASE}/privacy/">Privacy policy</a></p>
+<div class="ok" role="status"></div>
+</form>`;
+function partnerPage() {
+  const p = PARTNER, x = p.EX, usd = n => '$' + Math.round(n).toLocaleString('en-US');
+  const profit = x.sale - x.costs - x.reno - x.start, yours = profit * x.share;
+  if (profit <= 0) throw new Error('partnership example has no profit');
+  const rows = [['The fixed-up house sells for', usd(x.sale)], ['Agent and closing costs', '− ' + usd(x.costs)], ['Our renovation cost, paid back to us', '− ' + usd(x.reno)],
+    ['Starting value of your house, agreed on before the work <small>This part is yours first</small>', '− ' + usd(x.start)], ['Profit to split', usd(profit), 1], ['Your half of the profit', usd(yours)],
+    ['Your total: starting value plus your half', usd(x.start + yours), 1]];
+  return shell({ title: p.title, desc: p.desc, canonical: SITE + PART, robotsVal: robots(true),
+    schema: [{ '@context': 'https://schema.org', '@type': 'Service', name: 'Renovation partnership', url: SITE + PART, description: p.desc, areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' }, provider: { '@id': SITE + '/#business' } }, faqLd(p.faqs), breadcrumb(['Renovation partnership', PART])],
+    body: fill(p.body).replace('{{FORM}}', partnerForm).replace('{{FAQS}}', () => faqHtml(p.faqs))
+      .replace('{{ROWS}}', () => rows.map(([a, b, s]) => `<tr${s ? ' class="sum"' : ''}><td>${a}</td><td>${b}</td></tr>`).join('')) });
+}
+
 // ---------- home ----------
 function homePage() {
   let h = fs.readFileSync(path.join(__dirname, 'src/home.html'), 'utf8');
@@ -374,6 +402,7 @@ write('es/index.html', spanishPage());
 write(HUB + 'index.html', hubPage());
 write(NASH + 'index.html', nashvillePage());
 write(EST + 'index.html', estimatePage());
+write(PART + 'index.html', partnerPage());
 if (LAUNCH) fs.rmSync(path.join(__dirname, 'site', GHUB), { recursive: true, force: true });
 write(GHUB + 'index.html', guideHub());
 for (const g of GUIDES) write(gurl(g) + 'index.html', guidePage(g));
@@ -393,7 +422,7 @@ for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
 }
 
 if (LAUNCH) {
-  const urls = ['/', NASH, EST, '/es/', '/privacy/', HUB, GHUB, ...GUIDES.map(gurl), ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
+  const urls = ['/', NASH, EST, PART, '/es/', '/privacy/', HUB, GHUB, ...GUIDES.map(gurl), ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
   // lastmod: only moves when the visible text or links of a page change (src/lastmod.json remembers each page).
   // Header, footer, styles and scripts are ignored, so a site-wide design tweak doesn't fake 60 updates.
   const LM = path.join(__dirname, 'src/lastmod.json'), seen = fs.existsSync(LM) ? JSON.parse(fs.readFileSync(LM, 'utf8')) : {}, lm = {};

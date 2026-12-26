@@ -82,7 +82,7 @@ async function afterSellerSaved(s, extraLines = []) {
   }
 }
 
-const FUNNELS = ['615offer.com', '615buys.com'];
+const FUNNELS = ['615offer.com', '615buys.com', 'partnership page'];
 app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10, 3600e3), async (req, res) => {
   try {
     const b = req.body || {};
