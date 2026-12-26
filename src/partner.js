@@ -14,6 +14,7 @@ module.exports = {
     ['Do I still own my house during the work?', 'Yes. The house stays yours until it sells to a buyer. You keep paying your normal costs, such as the mortgage, taxes, insurance and utilities, unless we agree on something different in writing.'],
     ['How is the money divided when the house sells?', 'After selling costs, we get our renovation cost back. Next, you get the amount we agreed on at the start. Everything above that is split 50/50 between you and us.'],
     ['How do we decide on my amount?', 'You tell us what you need out of the house, including what it takes to pay off your mortgage. We look at the house, the work and what it could sell for, and settle on a number together. It goes in the written agreement before any work starts.'],
+    ['Who lists the house for sale?', 'Our agent lists it on the open market once the work is done. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent, so the agent on your sale may also have a stake in the profit. The agent commission is part of the selling costs, which come out before anything is split. You sign a separate listing agreement that shows the commission and who the agent represents.'],
     ['What if the house sells for less than we expected?', 'It can happen. Markets move and old houses hide surprises, so nobody can promise a price. Our renovation cost is paid back before your agreed amount, so if the sale comes in too low, you could get less than that amount. We go over that with you before you sign, and the agreement spells it out.'],
     ['What if I still have a mortgage?', 'That is usually fine. Your mortgage is paid off at closing out of your agreed amount, so count the payoff when you tell us what you need. We go over the balance with you first to make sure the numbers work.'],
     ['Should I have a lawyer look at the agreement?', 'Yes, we encourage it. Take the agreement to your own attorney and take the time you need before signing.'],
@@ -24,8 +25,8 @@ module.exports = {
 <p class="crumbs"><a href="{{BASE}}/">Home</a> › Renovation partnership</p>
 <p class="eyebrow">Partner with Four Neighbors</p>
 <h1>We pay to fix up your house. You sell it for more.</h1>
-<p class="lede">Many houses would bring more on the market with the right work done first. If you don't have the cash for it, partner with us. We agree on the amount you need out of the house, we pay for the renovation, and when it sells we split everything above that 50/50.</p>
-<ul class="ticks"><li>No renovation money out of your pocket</li><li>You own the house until it sells</li><li>Profit split 50/50 after our renovation cost and your agreed amount</li></ul>
+<p class="lede">Many houses would bring more on the market with the right work done first. If you don't have the cash for it, partner with us. We agree on the amount you need out of the house, we pay for the renovation, and our agent lists the house on the open market. When it sells, we split everything above that 50/50.</p>
+<ul class="ticks"><li>No renovation money out of your pocket</li><li>You own the house until it sells</li><li>Our agent lists it on the open market</li><li>Profit split 50/50 after our renovation cost and your agreed amount</li></ul>
 <p style="margin-top:18px">Rather talk? Call or text <a href="tel:{{TEL}}"><b>{{PHONE}}</b></a></p>
 </div>{{FORM}}</div></section>
 
@@ -35,7 +36,7 @@ module.exports = {
 <div class="card"><h3>1. We agree on your number</h3><p>We walk the house together, look at what it could sell for fixed up, and settle on the amount you need out of it.</p></div>
 <div class="card"><h3>2. We put the deal in writing</h3><p>Your amount, the work, the budget and the 50/50 split are all in the agreement before anyone picks up a hammer.</p></div>
 <div class="card"><h3>3. We pay for the work</h3><p>We cover the agreed renovation. You see the budget and what gets spent.</p></div>
-<div class="card"><h3>4. It sells on the open market</h3><p>We get our renovation cost back, you get your agreed amount, and we split the rest 50/50.</p></div>
+<div class="card"><h3>4. Our agent lists it and it sells</h3><p>The house goes on the open market with our agent. At closing, we get our renovation cost back, you get your agreed amount, and we split the rest 50/50.</p></div>
 </div>
 </div></section>
 
@@ -58,7 +59,7 @@ module.exports = {
 <section class="band soft"><div class="wrap" style="max-width:860px">
 <h2>Partnership questions</h2>
 {{FAQS}}
-<p class="fine" style="margin-top:20px">Not every house is a fit, and nothing is final until both sides sign a written agreement. We are partners with our own money in the project, not your agent or your attorney. This page is general information, not legal, tax or financial advice.</p>
+<p class="fine" style="margin-top:20px">Not every house is a fit, and nothing is final until both sides sign a written agreement. We are partners with our own money in the project, not your attorney. Our agent represents you only if you sign a listing agreement that says so. This page is general information, not legal, tax or financial advice.</p>
 </div></section>
 </main>`,
 };
