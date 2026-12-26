@@ -30,7 +30,7 @@ const d=Object.fromEntries(new FormData(f)),ad=['utm_campaign','utm_term','utm_c
 const notes=[u.get('utm_source')==='facebook'?'FACEBOOK AD LEAD'+(ad?': '+ad:''):'Cash offer page','County: '+d.county,'Owner: '+d.owner,'Timeline: '+d.timeline].join('\n');
 btn.disabled=true;btn.textContent='Sending…';
 try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address:d.address,name:d.name,phone:d.phone,sms_consent:!!d.sms_consent,notes})});if(!r.ok)throw 0;
-ok.innerHTML='<b>Got it, thank you.</b> Ryan will call you, usually within one business day. Want to talk now? Call <a href="tel:6153142897">(615) 314-2897</a>.';f.reset();if(window.fbq)fbq('track','Lead');}
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will call you, usually within one business day. Want to talk now? Call <a href="tel:6153142897">(615) 314-2897</a>.';f.reset();if(window.fbq)fbq('track','Lead');if(window.gtag)gtag('event','generate_lead',{form:'ad_landing_page'});}
 catch(_){ok.innerHTML='<b>Our form hit a snag.</b> Please call or text Ryan at <a href="tel:6153142897">(615) 314-2897</a>.';}
 ok.classList.add('show');btn.disabled=false;btn.textContent='Get my offer';});})();
 </script>

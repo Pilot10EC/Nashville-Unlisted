@@ -1,0 +1,48 @@
+// ---- photo estimator ----
+const ef=$('estForm'),fin=$('e_photos'),drop=$('drop'),msg=$('estMsg'),res=$('estRes'),ebtn=$('estBtn');
+let shots=[];
+async function shrink(file){
+  try{
+    const bmp=await createImageBitmap(file);const s=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);
+    c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',0.82));
+  }catch(_){return file;}
+}
+async function addFiles(list){
+  for(const f of [...list].filter(f=>/^image\//.test(f.type)||/\.(heic|heif)$/i.test(f.name))){if(shots.length>=8)break;shots.push(await shrink(f));}
+  $('thumbs').innerHTML=shots.map(b=>`<img src="${URL.createObjectURL(b)}" alt="Selected photo">`).join('');
+  drop.querySelector('b').textContent=shots.length?`${shots.length} photo${shots.length>1?'s':''} added — tap to add more`:'Add photos';
+}
+fin.addEventListener('change',()=>addFiles(fin.files));
+['dragover','dragenter'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+ef.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!shots.length){drop.classList.add('bad');drop.focus();return;}
+  if(invalid(ef))return;
+  const fd=new FormData();
+  for(const el of ef.querySelectorAll('input[name]'))fd.append(el.name,el.type==='checkbox'?el.checked:el.value);
+  shots.forEach((b,i)=>fd.append('photos',b,`photo${i+1}.jpg`));
+  ebtn.disabled=true;ebtn.innerHTML='<span class="spin"></span>Looking at your photos… about a minute';msg.classList.remove('show');res.classList.remove('show');
+  try{
+    const r=await fetch(API+'/api/estimate',{method:'POST',body:fd});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||'Request failed');
+    if(window.gtag)gtag('event','generate_lead',{form:'repair_estimate'});
+    const est=j.estimate;
+    if(est&&est.items&&est.items.length){
+      res.innerHTML=`<div class="top">Estimated repairs<b>${money(est.total_low)} – ${money(est.total_high)}</b>${esc(est.summary)}</div><ul>${est.items.map(i=>`<li><strong>${esc(i.area)}: ${esc(i.work)}</strong><strong>${money(i.low)}–${money(i.high)}</strong><span>${esc(i.finding)}</span></li>`).join('')}</ul><div class="foot">${est.not_visible&&est.not_visible.length?`Not visible in your photos: ${esc(est.not_visible.join('; '))}. `:''}This is an AI estimate for planning, not an inspection or an offer. Jacob will review it and follow up with a written offer.</div>`;
+      res.classList.add('show');
+      msg.innerHTML=onEstimate(Math.round((est.total_low+est.total_high)/2/2500)*2500);
+    }else{
+      msg.innerHTML=`<b>Got your photos, thank you.</b><div>Jacob will review them and get back to you with a repair estimate and offer${j.texted?' — watch for a text from us':''}.</div>`;
+    }
+    msg.classList.add('show');
+  }catch(err){
+    msg.innerHTML=`<b>${esc(err.message&&err.message!=='Request failed'&&!/fetch/i.test(err.message)?err.message:'Our estimator hit a snag.')}</b><div>You can still send your photos to Ryan by text.</div>${fallback(['Repair estimate request',`Address: ${$('e_addr').value}`,`Phone: ${$('e_phone').value}`])}`;
+    msg.classList.add('show');
+  }
+  ebtn.disabled=false;ebtn.textContent='Get my repair estimate';
+});

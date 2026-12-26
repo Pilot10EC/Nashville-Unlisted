@@ -1,0 +1,18 @@
+    <form class="qcard" id="estForm" novalidate>
+      <label class="drop" id="drop" for="e_photos"><input id="e_photos" type="file" accept="image/*" multiple><b>Add photos</b><span class="fine" style="margin:0">Tap to take or choose up to 8 photos</span></label>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="row2" style="margin-top:14px">
+        <label for="e_addr">Property address<input id="e_addr" name="address" required autocomplete="street-address" placeholder="Street and city"></label>
+        <label for="e_phone">Phone<input id="e_phone" name="phone" type="tel" required autocomplete="tel"></label>
+      </div>
+      <div class="row3" style="margin-top:12px">
+        <label for="e_sqft">Sq ft<input id="e_sqft" name="sqft" inputmode="numeric" placeholder="1,400"></label>
+        <label for="e_beds">Beds<input id="e_beds" name="beds" inputmode="numeric"></label>
+        <label for="e_baths">Baths<input id="e_baths" name="baths" inputmode="decimal"></label>
+      </div>
+      <label class="cons" for="e_cons"><input type="checkbox" id="e_cons" name="sms_consent"> Text me about my estimate and offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
+      <button class="btn go" type="submit" id="estBtn" style="width:100%;margin-top:14px">Get my repair estimate</button>
+      <p class="fine">Free, no obligation. Photos are only used to estimate your repairs.</p>
+      <div class="ok" role="status" id="estMsg"></div>
+      <div class="res" id="estRes" aria-live="polite"></div>
+    </form>

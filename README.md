@@ -12,6 +12,14 @@ See `LAUNCH.md` for going live, domains and county-page waves.
 Articles live in `src/guides.js`. Edit there, then run `LAUNCH=1 WAVE=3 node build.js`. The build makes each page,
 the `/guides/` index, the home page links and the sitemap entries. Update `updated` when facts change.
 
+## Nashville page, photo estimate page, tracking
+
+- `/sell-my-house-fast/nashville-tn/` and `/repair-estimate/` content is in `src/nashville.js`. The estimator form and
+  script (`src/estimator.*`) are shared with the home page.
+- `GA_ID` in `build.js` is the seller site's Google Analytics ID. Blank means no Google tag. Setting it also updates the
+  privacy policy. Every lead form sends `generate_lead`.
+- `src/lastmod.json` holds the sitemap dates. The build updates it only when a page's visible content changes. Commit it.
+
 ## Sales funnels (615offer.com, 615buys.com)
 
 One-page sites in `funnels/`, built by `node build-funnels.js` (edit that file, not `funnels/`). Leads reach

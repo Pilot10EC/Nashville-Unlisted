@@ -19,6 +19,16 @@ const PHONE = '(615) 314-2897', TEL = '6153142897', EMAIL = 'info@4neighborshome
 const { guides: GUIDES, updated: GUIDES_UPDATED } = require('./src/guides.js');
 const HUB = '/sell-my-house-fast/';
 const GHUB = '/guides/';
+const NASH = HUB + 'nashville-tn/';
+const EST = '/repair-estimate/';
+const NASHVILLE = require('./src/nashville.js');
+const TOP = ['Davidson', 'Rutherford', 'Williamson', 'Sumner', 'Wilson']; // linked from the guides and /es/
+// Google Analytics measurement ID for the seller site (G-...). Blank = no Google tag and no analytics cookies.
+// Nashville Unlisted has its own ID in deals/. Keep the two apart.
+const GA_ID = '';
+const GTAG = GA_ID ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${GA_ID}');</script>
+` : '';
 const REGIONS = ['Middle Tennessee']; // seller site covers Middle Tennessee only (Dec 2026)
 const DROPPED = ['East Tennessee', 'West Tennessee']; // old county URLs redirect to the hub
 
@@ -35,7 +45,7 @@ const BUSINESS = {
   '@type': 'LocalBusiness', '@id': SITE + '/#business', name: 'Four Neighbors Home Buyers',
   url: SITE + '/', telephone: '+1-615-314-2897', email: EMAIL, sameAs: [FACEBOOK], logo: SITE + '/img/logo-teal.png', image: SITE + '/img/og.jpg',
   description: 'Local cash home buyers. We buy houses as-is in every Middle Tennessee county, with no fees or commissions and the offer math shown in writing.',
-  areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' },
+  areaServed: [{ '@type': 'City', name: 'Nashville, Tennessee' }, { '@type': 'AdministrativeArea', name: 'Middle Tennessee' }],
   founder: ['Jacob Myatt', 'Ryan Craig'].map(n => ({ '@type': 'Person', name: n })),
 };
 
@@ -94,12 +104,12 @@ function shell({ title, desc, canonical, robotsVal, schema, body }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>${CSS}</style>
-${schema.map(ld).join('\n')}
+${GTAG}${schema.map(ld).join('\n')}
 </head>
 <body>
-<header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
+<header class="top"><div class="wrap"><a class="logo" href="${BASE}/"><img src="/img/logo-teal-sm.webp" alt="Four Neighbors Home Buyers" width="480" height="284"></a><a class="tphone" href="tel:${TEL}"><small>Call or text</small>${PHONE}</a></div></header>
 ${body}
-<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}${GHUB}">Seller guides</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
+<footer><div class="wrap"><p><b style="color:#fff">Four Neighbors Home Buyers</b> · Buying houses as-is in Nashville and every county in Middle Tennessee · Call or text <a href="tel:${TEL}">${PHONE}</a> · Email <a href="mailto:${EMAIL}">${EMAIL}</a> · <a href="${FACEBOOK}" target="_blank" rel="noopener">Facebook</a></p><p><a href="${BASE}/">Home</a> · <a href="${BASE}${NASH}">Nashville</a> · <a href="${BASE}${HUB}">Areas we buy in</a> · <a href="${BASE}${EST}">Photo repair estimate</a> · <a href="${BASE}${GHUB}">Seller guides</a> · <a href="${BASE}/#faq">FAQ</a> · <a href="${BASE}/privacy/">Privacy policy</a></p><p>We are real estate investors. One of our owners, Ryan Craig, is a licensed Tennessee real estate agent. When Four Neighbors Home Buyers makes you an offer, we are buying for our own account as investors, not acting as your agent, and we do not represent you. We may buy a property ourselves or assign our purchase contract to another buyer, and we disclose this in writing before you sign. A cash offer is usually below full market value; you are always free to list with an agent or get other offers.</p><p>By sharing your number you agree that Four Neighbors Home Buyers may call or text you about your property. Message and data rates may apply. Reply STOP to opt out.</p><p>© ${new Date().getFullYear()} Four Neighbors Home Buyers</p></div></footer>
 ${FORM_JS}
 </body>
 </html>
@@ -111,14 +121,14 @@ document.querySelectorAll('form.offer').forEach(f=>{const ok=f.querySelector('.o
 f.addEventListener('submit',async e=>{e.preventDefault();const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
 const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;
 try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
-ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();}
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.gtag)gtag('event','generate_lead',{form:'cash_offer'});}
 catch(_){ok.innerHTML='<b>Our form hit a snag.</b> <a href="sms:${TEL}?&body='+encodeURIComponent('Cash offer request\\nAddress: '+d.address+'\\nPhone: '+d.phone)+'">Text your details to Ryan</a> or call ${PHONE}.';}
 ok.classList.add('show');btn.disabled=false;});f.addEventListener('input',e=>e.target.classList.remove('bad'));});
 </script>`;
 
-const offerForm = (county) => `<form class="qcard offer" novalidate>
+const offerForm = (county, place) => `<form class="qcard offer" novalidate>
 <h2>Get your cash offer</h2>
-<label>Property address<input name="address" required autocomplete="street-address" placeholder="Street and city${county ? ` in ${esc(county)} County` : ''}"></label>
+<label>Property address<input name="address" required autocomplete="street-address" placeholder="${place ? `Street address in ${esc(place)}` : 'Street and city' + (county ? ` in ${esc(county)} County` : '')}"></label>
 <label>Phone<input name="phone" type="tel" required autocomplete="tel" placeholder="(615) 000-0000"></label>
 <label class="cons"><input type="checkbox" name="sms_consent"> Text me about my offer (optional). Msg &amp; data rates may apply. Reply STOP to opt out.</label>
 <button class="btn" type="submit" style="width:100%;margin-top:14px">Get my offer</button>
@@ -139,6 +149,7 @@ function countyPage(c) {
     [`Are there any fees or commissions?`, `No. You pay no commissions and no closing costs. The written number is what you walk away with, minus any mortgage or lien payoff.`],
   ];
   const crumbs = [['Home', SITE + '/'], ['Areas we buy in', SITE + HUB], [`${c.name} County`, SITE + c.url]];
+  const nash = c.name === 'Davidson' ? `<p style="margin-top:16px">Is the house in the city? See <a href="${BASE}${NASH}">selling a house in Nashville</a> for neighborhoods, Metro codes and zoning.</p>` : '';
   const note = NOTES[c.name] ? `<p style="margin-top:16px">${esc(NOTES[c.name])}</p>` : '';
   const body = `<main>
 <section class="band hero"><div class="wrap"><div>
@@ -153,7 +164,7 @@ function countyPage(c) {
 <section class="band"><div class="wrap">
 <h2>Where we buy in ${esc(c.name)} County</h2>
 <p class="lede">Houses, condos, duplexes, mobile homes on land and vacant lots across the county. Don't see your town? We still buy there.</p>
-<ul class="towns">${places.map(p => `<li>${esc(p)}</li>`).join('')}</ul>${note}
+<ul class="towns">${places.map(p => `<li>${esc(p)}</li>`).join('')}</ul>${nash}${note}
 </div></section>
 
 <section class="band soft"><div class="wrap">
@@ -211,6 +222,7 @@ function hubPage() {
 <p class="lede">From Clarksville to Cookeville to Lawrenceburg, we buy houses as-is for cash in all ${all.length} Middle Tennessee counties. Pick your county to see the towns we buy in and what to know about selling there.</p>
 </div>${offerForm('')}</div></section>
 <section class="band"><div class="wrap">
+<p style="margin:0"><b>Selling in the city?</b> Go to <a href="${BASE}${NASH}">Nashville, TN</a>.</p>
 ${REGIONS.map(r => { const cs = all.filter(c => c.region === r); return `<div class="region" id="${slug(r).replace('-county-tn', '')}"><h2>${r} <small style="font-size:18px;color:var(--muted);font-weight:600">${cs.length} counties</small></h2>
 <ul class="clist">${cs.map(c => `<li><a href="${BASE}${c.url}">${esc(c.name)} County</a> <small>${esc(c.seat)}</small></li>`).join('')}</ul></div>`; }).join('\n')}
 </div></section></main>`;
@@ -245,6 +257,11 @@ const guideCta = `<section class="band soft gcta"><div class="wrap"><div>
 <p class="lede">We'll look at the house, show you the math in writing and tell you if listing would leave you better off. No pressure and no cost.</p>
 <p>Call or text <a href="tel:${TEL}"><b>${PHONE}</b></a></p></div>${offerForm('')}</div></section>`;
 
+const topCounties = TOP.map(n => all.find(c => c.name === n));
+const topAreas = `<section class="band"><div class="wrap"><h2>Where we buy</h2>
+<p class="lede">We buy houses as-is in Nashville and all ${all.length} Middle Tennessee counties. These are the areas we get asked about most.</p>
+<ul class="towns"><li><a href="${BASE}${NASH}">Nashville</a></li>${topCounties.map(c => `<li><a href="${BASE}${c.url}">${esc(c.name)} County</a></li>`).join('')}<li><a href="${BASE}${HUB}">All counties</a></li></ul></div></section>`;
+
 function guidePage(g) {
   const related = g.related.map(s => { const x = GUIDES.find(y => y.slug === s); if (!x) throw new Error(`unknown related guide ${s}`); return x; });
   const body = `${GUIDE_CSS}<main>
@@ -263,7 +280,8 @@ ${g.body.trim().replaceAll('{{G}}', BASE + GHUB).replaceAll('{{BASE}}', BASE)}
 </article>
 ${guideCta}
 <section class="band"><div class="wrap"><h2>Keep reading</h2><div class="cols">${related.map(gcard).join('')}</div>
-<p style="margin-top:20px"><a href="${BASE}${GHUB}">See all seller guides</a> · <a href="${BASE}${HUB}">Find your county</a></p></div></section>
+<p style="margin-top:20px"><a href="${BASE}${GHUB}">See all seller guides</a></p></div></section>
+${topAreas}
 </main>`;
   const schema = [
     { '@context': 'https://schema.org', '@type': 'Article', headline: g.title, description: g.desc, image: SITE + '/img/og.jpg',
@@ -282,11 +300,35 @@ function guideHub() {
 <h1>Seller guides for Tennessee homeowners</h1>
 <p class="lede">Straight answers about selling a house, whether you sell to us, list with an agent or decide to stay put.</p></div></section>
 <section class="band"><div class="wrap">${groups.map((n, i) => `<div${i ? ' style="margin-top:44px"' : ''}><h2>${esc(n)}</h2><div class="cols">${GUIDES.filter(g => g.group === n).map(gcard).join('')}</div></div>`).join('')}</div></section>
+${topAreas}
 ${guideCta}
 </main>`;
   return shell({ title: 'Seller Guides for Tennessee Homeowners | Four Neighbors Home Buyers',
     desc: 'Free guides on selling a house in Tennessee: as-is sales, cash offers, inherited houses, tenants, repairs, foundation problems and foreclosure.',
     canonical: SITE + GHUB, robotsVal: robots(true), schema: [crumbLd([['Home', '/'], ['Seller guides', GHUB]])], body });
+}
+
+// ---------- Nashville city page, content in src/nashville.js ----------
+const breadcrumb = (...items) => crumbLd([['Home', '/'], ...items]);
+const faqLd = faqs => ({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
+const faqHtml = faqs => faqs.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n');
+const fill = s => s.replaceAll('{{BASE}}', BASE).replaceAll('{{PHONE}}', PHONE).replaceAll('{{TEL}}', TEL);
+function nashvillePage() {
+  const n = NASHVILLE;
+  return shell({ title: n.title, desc: n.desc, canonical: SITE + NASH, robotsVal: robots(true),
+    schema: [{ '@context': 'https://schema.org', ...BUSINESS, '@id': SITE + NASH + '#business', url: SITE + NASH, areaServed: { '@type': 'City', name: 'Nashville, Tennessee' } }, faqLd(n.faqs), breadcrumb(['Areas we buy in', HUB], ['Nashville', NASH])],
+    body: fill(n.body).replace('{{FORM}}', () => offerForm('', 'Nashville')).replace('{{FAQS}}', () => faqHtml(n.faqs))
+      .replace('{{NEARBY}}', () => topCounties.map(c => `<li><a href="${BASE}${c.url}">${esc(c.name)} County</a></li>`).join('')) });
+}
+
+// ---------- photo repair estimate page. Form and script are shared with the home page (src/estimator.*) ----------
+const part = f => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
+const EST_PARTS = { css: part('estimator.css.html'), form: part('estimator.form.html'), js: part('estimator.js.txt') };
+function estimatePage() {
+  const { ESTIMATE: n } = NASHVILLE;
+  return shell({ title: n.title, desc: n.desc, canonical: SITE + EST, robotsVal: robots(true),
+    schema: [{ '@context': 'https://schema.org', '@type': 'WebApplication', name: 'Photo repair estimate', url: SITE + EST, applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, provider: { '@id': SITE + '/#business' } }, faqLd(n.faqs), breadcrumb(['Photo repair estimate', EST])],
+    body: EST_PARTS.css + fill(n.body).replace('{{FORM}}', () => EST_PARTS.form).replace('{{FAQS}}', () => faqHtml(n.faqs)) + fill(n.script).replace('{{EST_JS}}', () => EST_PARTS.js) });
 }
 
 // ---------- home ----------
@@ -299,10 +341,11 @@ function homePage() {
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
   ].map(ld).join('\n');
   const areas = `<section class="band areas" aria-label="Areas we buy in" id="areas">
-  <div class="wrap"><div><h3>Where we buy: every county in Middle Tennessee</h3><p class="lede" style="font-size:15px;margin:4px 0 0">Pick your county, or <a href="${BASE}${HUB}">see all ${all.length} counties</a>.</p></div>
+  <div class="wrap"><div><h3>Where we buy: every county in Middle Tennessee</h3><p class="lede" style="font-size:15px;margin:4px 0 0">Selling in the city? See <a href="${BASE}${NASH}">Nashville</a>. Or pick your county, or <a href="${BASE}${HUB}">see all ${all.length} counties</a>.</p></div>
   <div class="counties">${REGIONS.map(r => `<div><b>${r}</b>${all.filter(c => c.region === r).map(c => `<a href="${BASE}${c.url}">${esc(c.name)}</a>`).join(', ')}</div>`).join('')}</div></div>
 </section>`;
-  h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE)
+  h = h.replace('{{EST_CSS}}', () => EST_PARTS.css).replace('{{EST_FORM}}', () => EST_PARTS.form).replace('{{EST_JS}}', () => EST_PARTS.js)
+    .replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE).replace('{{GTAG}}', GTAG)
     .replace('{{SCHEMA}}', schema).replace('{{AREAS}}', areas)
     .replace('{{GUIDES}}', GUIDES.map(g => `<li><a href="${BASE}${gurl(g)}">${esc(g.title)}</a></li>`).join(''));
   if (/\{\{/.test(h)) throw new Error('unfilled placeholder in home');
@@ -314,10 +357,14 @@ function spanishPage() {
   const schema = ld({ '@context': 'https://schema.org', ...BUSINESS, '@id': SITE + '/es/#business', url: SITE + '/es/', inLanguage: 'es',
     description: 'Compradores locales de casas en efectivo. Compramos casas tal como están en todo el Middle Tennessee, sin comisiones ni cargos, con los números de la oferta por escrito.' });
   let h = fs.readFileSync(path.join(__dirname, 'src/es.html'), 'utf8');
-  h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE).replace('</head>', schema + '\n</head>');
+  h = h.replace('{{ROBOTS}}', robots(true)).replaceAll('{{SITE}}', SITE).replaceAll('{{BASE}}', BASE).replace('</head>', GTAG + schema + '\n</head>')
+    .replace('{{TOP_ES}}', [['Nashville', NASH], ...topCounties.map(c => [`Condado de ${c.name}`, c.url]), ['Todos los condados', HUB]].map(([n, u]) => `<a class="btn ghost" href="${BASE}${u}" hreflang="en">${n}</a>`).join(''));
   if (/\{\{/.test(h)) throw new Error('unfilled placeholder in es');
   return h;
 }
+
+const pageHash = html => require('crypto').createHash('sha1').update(html.replace(/^[\s\S]*?<body>/, '')
+  .replace(/<(script|style|header class="top"|footer)[\s\S]*?<\/(script|style|header|footer)>/g, '').replace(/<img[^>]*>/g, '').replace(/\s+/g, ' ')).digest('hex').slice(0, 12);
 
 // ---------- go ----------
 if (!LAUNCH) fs.rmSync(OUT, { recursive: true, force: true });
@@ -325,6 +372,8 @@ else fs.rmSync(path.join(__dirname, 'site', HUB), { recursive: true, force: true
 write('index.html', homePage());
 write('es/index.html', spanishPage());
 write(HUB + 'index.html', hubPage());
+write(NASH + 'index.html', nashvillePage());
+write(EST + 'index.html', estimatePage());
 if (LAUNCH) fs.rmSync(path.join(__dirname, 'site', GHUB), { recursive: true, force: true });
 write(GHUB + 'index.html', guideHub());
 for (const g of GUIDES) write(gurl(g) + 'index.html', guidePage(g));
@@ -335,7 +384,7 @@ write('cash-offer/index.html', shell({ title: 'Get a cash offer | Four Neighbors
   canonical: SITE + '/cash-offer/', robotsVal: 'noindex, follow', schema: [],
   body: pixel + fs.readFileSync(path.join(__dirname, 'src/cash-offer.html'), 'utf8').replace(/\{\{BASE\}\}/g, BASE).replace('{{COUNTIES}}', all.map(c => c.name).sort().map(n => `<option>${esc(n)}</option>`).join('')) }));
 write('privacy/index.html', shell({ title: 'Privacy Policy | Four Neighbors Home Buyers', desc: 'What Four Neighbors Home Buyers collects from homeowners, how we use it and who sees it.',
-  canonical: SITE + '/privacy/', robotsVal: robots(true), schema: [], body: fs.readFileSync(path.join(__dirname, 'src/privacy.html'), 'utf8').replace('Our homeowner website does not currently use advertising or analytics cookies.', m => META_PIXEL_ID ? 'Our cash offer page, which our Facebook and Instagram ads link to, uses the Meta Pixel. It uses cookies to tell Meta that someone visited the page or sent the form, so we can measure and improve our ads. We do not use it to send Meta your name, phone number or address. You can limit this in your Facebook ad settings or by blocking cookies. We do not use advertising or analytics cookies on our other homeowner pages.' : m).replace('<h1>', '<style>main h2{font-size:24px;margin-top:1.5em}</style><h1>') }));
+  canonical: SITE + '/privacy/', robotsVal: robots(true), schema: [], body: fs.readFileSync(path.join(__dirname, 'src/privacy.html'), 'utf8').replace('Our homeowner website does not currently use advertising or analytics cookies.', m => META_PIXEL_ID ? 'Our cash offer page, which our Facebook and Instagram ads link to, uses the Meta Pixel. It uses cookies to tell Meta that someone visited the page or sent the form, so we can measure and improve our ads. We do not use it to send Meta your name, phone number or address. You can limit this in your Facebook ad settings or by blocking cookies. ' + (GA_ID ? 'Our homeowner pages also use Google Analytics. It uses cookies to show us which pages people visit and how many forms are sent, so we can improve the site. We do not send Google your name, phone number or address. You can block it with your browser settings or Google\'s opt-out add-on.' : 'We do not use advertising or analytics cookies on our other homeowner pages.') : m).replace('<h1>', '<style>main h2{font-size:24px;margin-top:1.5em}</style><h1>') }));
 for (const c of all) write(c.url + 'index.html', countyPage(c));
 // Counties we no longer serve: keep the old URLs working by sending visitors (and Google) to the hub.
 for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
@@ -344,8 +393,15 @@ for (const r of DROPPED) for (const [name] of COUNTIES[r]) {
 }
 
 if (LAUNCH) {
-  const urls = ['/', '/es/', '/privacy/', HUB, GHUB, ...GUIDES.map(gurl), ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
-  write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+  const urls = ['/', NASH, EST, '/es/', '/privacy/', HUB, GHUB, ...GUIDES.map(gurl), ...all.filter(c => c.wave <= WAVE).map(c => c.url)];
+  // lastmod: only moves when the visible text or links of a page change (src/lastmod.json remembers each page).
+  // Header, footer, styles and scripts are ignored, so a site-wide design tweak doesn't fake 60 updates.
+  const LM = path.join(__dirname, 'src/lastmod.json'), seen = fs.existsSync(LM) ? JSON.parse(fs.readFileSync(LM, 'utf8')) : {}, lm = {};
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  for (const u of urls) { const hash = pageHash(fs.readFileSync(path.join(OUT, u, 'index.html'), 'utf8'));
+    lm[u] = seen[u] && seen[u].hash === hash ? seen[u] : { hash, date: today }; }
+  fs.writeFileSync(LM, JSON.stringify(lm, null, 1) + '\n');
+  write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `  <url><loc>${SITE}${u}</loc><lastmod>${lm[u].date}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   fs.rmSync(path.join(__dirname, 'site', PREVIEW), { recursive: true, force: true });
 }
