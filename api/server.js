@@ -10,6 +10,7 @@ import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealt
 import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
 import { migrateEmail, emailTick, emailAdmin, resendInbound } from './email-in.js';
+import { callsAdmin, callsReady } from './calls.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
 const app = express();
@@ -356,11 +357,11 @@ app.get('/moses-app/manifest.json', (req, res) => res.type('application/manifest
   background_color: '#f3f6f6', theme_color: '#0f6b6b', icons: [192, 512].map(n => ({ src: `/moses-app/moses-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })) }));
 app.get('/moses', (req, res) => res.redirect('/admin/app'));
 
-app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), email: emailReady(), auctionVideo: auctionHealth().video }));
+app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), calls: callsReady(), email: emailReady(), auctionVideo: auctionHealth().video }));
 auctionPublic(app, { page, dealHtml });
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
 app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
-  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin(), sellerPortalAdmin(), emailAdmin()] }));
+  extensions: [tcAdmin({ upload: docUpload, aiReady, readContract }), mosesAdmin(), auctionAdmin(), sellerPortalAdmin(), emailAdmin(), callsAdmin()] }));
 app.use('/tc', tcPortal(docUpload));
 app.use('/my-sale', sellerPortal());
 app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiReady }));
