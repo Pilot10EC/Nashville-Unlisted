@@ -29,7 +29,10 @@ input[aria-invalid=true]{border-color:var(--bad)}.err{color:var(--bad);font-weig
 footer{background:var(--deep);color:#cfe5e3;padding:34px max(5vw,18px) 40px;font-size:14px}footer a{color:#fff}
 .callbar{display:none}
 @media(max-width:820px){.photo{background-image:linear-gradient(#083c3ce0,#083c3ce0),url("https://images.unsplash.com/photo-1625602812206-5ec545ca1231?auto=format&fit=crop&w=800&q=60")}.two{grid-template-columns:minmax(0,1fr)}header img{height:50px}.band.first{padding-top:28px}
-.callbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}.callbar .btn{min-height:50px;font-size:17px}.callbar .alt{background:#fff;border-color:var(--teal);color:var(--teal)}}</style></head><body>
+.callbar{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}.callbar .btn{min-height:50px;font-size:17px}.callbar .alt{background:#fff;border-color:var(--teal);color:var(--teal)}}</style>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-GE4M16FPSY"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());(function(){var c=(new URLSearchParams(location.search).get('c')||'').slice(0,80);gtag('config','G-GE4M16FPSY',c?{campaign_source:'615buys.com',campaign_medium:'offline',campaign_name:c}:{});})();document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="tel:"],a[href^="sms:"]');if(a)gtag('event','contact_click',{method:a.getAttribute('href').slice(0,3)==='tel'?'call':'text'});});</script>
+</head><body>
 <header><div class="wrap"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"><a class="tphone" href="tel:6153142897"><small>Call or text</small>(615) 314-2897</a></div></header>
 <main><section class="band first teal photo"><div class="wrap two"><div>
 <h1>We buy houses in the <span class="nb"><em>615</em> area code</span></h1>
@@ -69,7 +72,7 @@ const u=new URLSearchParams(location.search),c=(u.get('c')||u.get('utm_campaign'
 const d={funnel:'615buys.com',address:$('address').value.trim(),phone:$('phone').value.trim(),name:$('name')?$('name').value.trim():'',sms_consent:$('sms_consent').checked,notes:c?'Campaign: '+c:''};
 if($('website').value)return;
 btn.disabled=true;btn.textContent='Sending…';
-try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
+try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;if(window.gtag)gtag('event','generate_lead',{form:'615buys.com'});
 f.innerHTML='<div class="done" role="status" tabindex="-1"><h2>Got it. Thank you.</h2><p>Ryan will call you, usually within one business day.</p><p>Want to talk now? Call <a href="tel:6153142897"><b>(615) 314-2897</b></a>.</p></div>';f.firstChild.focus();}
 catch(_){e2.innerHTML='That didn\'t go through. Try again, or call <a href="tel:6153142897">(615) 314-2897</a>.';btn.disabled=false;btn.textContent=label;}});})();
 </script></body></html>

@@ -18,7 +18,7 @@ the `/guides/` index, the home page links and the sitemap entries. Update `updat
   script (`src/estimator.*`) are shared with the home page.
 - `GA_ID` in `build.js` is the seller site's Google Analytics ID. Blank means no Google tag. Setting it also updates the
   privacy policy. Every lead form sends `generate_lead`; taps on
-  phone and text links send `contact_click`.
+  phone and text links send `contact_click`. The 615 funnels use the same ID (`GA_ID` in `build-funnels.js`).
 - `src/lastmod.json` holds the sitemap dates. The build updates it only when a page's visible content changes. Commit it.
 
 ## Sales funnels (615offer.com, 615buys.com)

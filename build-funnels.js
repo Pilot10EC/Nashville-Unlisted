@@ -10,6 +10,13 @@
 const fs = require('fs');
 const path = require('path');
 const MAIN = 'https://4neighborshomebuyers.com';
+// Google Analytics: same "Four Neighbors" property as the main seller site (GA_ID in build.js). Blank = off.
+// Tell the sites apart in reports by Hostname or by the form name (615offer.com / 615buys.com).
+// A ?c=jan-postcard link shows up as campaign "jan-postcard", source = the domain, medium = offline.
+const GA_ID = 'G-GE4M16FPSY';
+const ga = f => GA_ID ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());(function(){var c=(new URLSearchParams(location.search).get('c')||'').slice(0,80);gtag('config','${GA_ID}',c?{campaign_source:'${f.domain}',campaign_medium:'offline',campaign_name:c}:{});})();document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^="tel:"],a[href^="sms:"]');if(a)gtag('event','contact_click',{method:a.getAttribute('href').slice(0,3)==='tel'?'call':'text'});});</script>
+` : '';
 const API = 'https://nashville-unlisted-api.onrender.com/api/leads/seller';
 
 // Give a funnel its own tracking number by changing phone + tel here.
@@ -109,7 +116,7 @@ const u=new URLSearchParams(location.search),c=(u.get('c')||u.get('utm_campaign'
 const d={funnel:'${f.domain}',address:$('address').value.trim(),phone:$('phone').value.trim(),name:$('name')?$('name').value.trim():'',sms_consent:$('sms_consent').checked,notes:c?'Campaign: '+c:''};
 if($('website').value)return;
 btn.disabled=true;btn.textContent='Sending…';
-try{const r=await fetch('${API}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
+try{const r=await fetch('${API}',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;if(window.gtag)gtag('event','generate_lead',{form:'${f.domain}'});
 f.innerHTML='<div class="done" role="status" tabindex="-1"><h2>Got it. Thank you.</h2><p>Ryan will call you, usually within one business day.</p><p>Want to talk now? Call <a href="tel:${f.tel}"><b>${f.phone}</b></a>.</p></div>';f.firstChild.focus();}
 catch(_){e2.innerHTML='That didn\\'t go through. Try again, or call <a href="tel:${f.tel}">${f.phone}</a>.';btn.disabled=false;btn.textContent=label;}});})();
 </script>`;
@@ -121,7 +128,8 @@ const page = (key, f) => `<!DOCTYPE html>
 <link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
 <meta property="og:title" content="${f.title}"><meta property="og:description" content="${f.desc}"><meta property="og:image" content="https://${f.domain}/img/og.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
-<style>${CSS}</style></head><body>
+<style>${CSS}</style>
+${ga(f)}</head><body>
 <header><div class="wrap"><img src="/img/logo-teal-sm.png" alt="Four Neighbors Home Buyers" width="480" height="284"><a class="tphone" href="tel:${f.tel}"><small>Call or text</small>${f.phone}</a></div></header>
 <main>${BODY[key](f)}
 <section class="band"><div class="wrap"><h2>You're dealing with the owners</h2><p class="lede" style="max-width:40em">Four Neighbors is owned and run by Jacob Myatt and Ryan Craig. We live in Middle Tennessee, and we put our own names on this business. <a href="${MAIN}/">See our full website</a>.</p></div></section></main>
