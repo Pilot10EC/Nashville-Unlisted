@@ -121,9 +121,9 @@ ${FORM_JS}
 const FORM_JS = `<script>
 document.querySelectorAll('form.offer').forEach(f=>{const ok=f.querySelector('.ok'),btn=f.querySelector('button');
 f.addEventListener('submit',async e=>{e.preventDefault();const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
-const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;
+const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;const u=new URLSearchParams(location.search);if(u.get('utm_source')==='facebook')d.notes=['FACEBOOK AD LEAD'+(u.get('utm_content')?': '+u.get('utm_content').slice(0,100):''),d.notes].filter(Boolean).join('\\n');
 try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
-ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.gtag)gtag('event','generate_lead',{form:f.dataset.lead||'cash_offer'});}
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.fbq)fbq('track','Lead');if(window.gtag)gtag('event','generate_lead',{form:f.dataset.lead||'cash_offer'});}
 catch(_){ok.innerHTML='<b>Our form hit a snag.</b> <a href="sms:${TEL}?&body='+encodeURIComponent((f.dataset.lead?'Partnership request':'Cash offer request')+'\\nAddress: '+d.address+'\\nPhone: '+d.phone)+'">Text your details to Ryan</a> or call ${PHONE}.';}
 ok.classList.add('show');btn.disabled=false;});f.addEventListener('input',e=>e.target.classList.remove('bad'));});
 </script>`;
@@ -333,6 +333,11 @@ function estimatePage() {
     body: EST_PARTS.css + fill(n.body).replace('{{FORM}}', () => EST_PARTS.form).replace('{{FAQS}}', () => faqHtml(n.faqs)) + fill(n.script).replace('{{EST_JS}}', () => EST_PARTS.js) });
 }
 
+// Meta Pixel, only on the two pages our Facebook ads link to: /cash-offer/ and /renovation-partnership/.
+// Both send a Lead event when the form goes through. An ad must link to one of them or Facebook can't see its leads.
+const META_PIXEL_ID = '1119771571108932';
+const pixel = META_PIXEL_ID ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>` : '';
+
 // ---------- renovation partnership page, content in src/partner.js ----------
 const partnerForm = () => `<form class="qcard offer" novalidate data-lead="partnership">
 <h2>See if your house is a fit</h2>
@@ -355,7 +360,7 @@ function partnerPage() {
     ['Your total: agreed amount plus your half', usd(x.start + yours), 1]];
   return shell({ title: p.title, desc: p.desc, canonical: SITE + PART, robotsVal: robots(true),
     schema: [{ '@context': 'https://schema.org', '@type': 'Service', name: 'Renovation partnership', url: SITE + PART, description: p.desc, areaServed: { '@type': 'AdministrativeArea', name: 'Middle Tennessee' }, provider: { '@id': SITE + '/#business' } }, faqLd(p.faqs), breadcrumb(['Renovation partnership', PART])],
-    body: fill(p.body).replace('{{FORM}}', partnerForm).replace('{{FAQS}}', () => faqHtml(p.faqs))
+    body: pixel + fill(p.body).replace('{{FORM}}', partnerForm).replace('{{FAQS}}', () => faqHtml(p.faqs))
       .replace('{{ROWS}}', () => rows.map(([a, b, s]) => `<tr${s ? ' class="sum"' : ''}><td>${a}</td><td>${b}</td></tr>`).join('')) });
 }
 
@@ -406,14 +411,11 @@ write(PART + 'index.html', partnerPage());
 if (LAUNCH) fs.rmSync(path.join(__dirname, 'site', GHUB), { recursive: true, force: true });
 write(GHUB + 'index.html', guideHub());
 for (const g of GUIDES) write(gurl(g) + 'index.html', guidePage(g));
-// Landing page for Facebook ads (noindex). Set META_PIXEL_ID to turn on ad tracking, on this page only.
-const META_PIXEL_ID = '1119771571108932';
-const pixel = META_PIXEL_ID ? `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>` : '';
 write('cash-offer/index.html', shell({ title: 'Get a cash offer | Four Neighbors Home Buyers', desc: 'Get a written cash offer on your Middle Tennessee house, with the math shown.',
   canonical: SITE + '/cash-offer/', robotsVal: 'noindex, follow', schema: [],
   body: pixel + fs.readFileSync(path.join(__dirname, 'src/cash-offer.html'), 'utf8').replace(/\{\{BASE\}\}/g, BASE).replace('{{COUNTIES}}', all.map(c => c.name).sort().map(n => `<option>${esc(n)}</option>`).join('')) }));
 write('privacy/index.html', shell({ title: 'Privacy Policy | Four Neighbors Home Buyers', desc: 'What Four Neighbors Home Buyers collects from homeowners, how we use it and who sees it.',
-  canonical: SITE + '/privacy/', robotsVal: robots(true), schema: [], body: fs.readFileSync(path.join(__dirname, 'src/privacy.html'), 'utf8').replace('Our homeowner website does not currently use advertising or analytics cookies.', m => META_PIXEL_ID ? 'Our cash offer page, which our Facebook and Instagram ads link to, uses the Meta Pixel. It uses cookies to tell Meta that someone visited the page or sent the form, so we can measure and improve our ads. We do not use it to send Meta your name, phone number or address. You can limit this in your Facebook ad settings or by blocking cookies. ' + (GA_ID ? 'Our homeowner pages, including 615offer.com and 615buys.com, also use Google Analytics. It uses cookies to show us which pages people visit, how many forms are sent and how often our phone number is tapped, so we can improve the site. We do not send Google your name, phone number or address. You can block it with your browser settings or Google\'s opt-out add-on.' : 'We do not use advertising or analytics cookies on our other homeowner pages.') : m).replace('<h1>', '<style>main h2{font-size:24px;margin-top:1.5em}</style><h1>') }));
+  canonical: SITE + '/privacy/', robotsVal: robots(true), schema: [], body: fs.readFileSync(path.join(__dirname, 'src/privacy.html'), 'utf8').replace('Our homeowner website does not currently use advertising or analytics cookies.', m => META_PIXEL_ID ? 'Our cash offer and renovation partnership pages, which our Facebook and Instagram ads link to, use the Meta Pixel. It uses cookies to tell Meta that someone visited one of those pages or sent the form, so we can measure and improve our ads. We do not use it to send Meta your name, phone number or address. You can limit this in your Facebook ad settings or by blocking cookies. ' + (GA_ID ? 'Our homeowner pages, including 615offer.com and 615buys.com, also use Google Analytics. It uses cookies to show us which pages people visit, how many forms are sent and how often our phone number is tapped, so we can improve the site. We do not send Google your name, phone number or address. You can block it with your browser settings or Google\'s opt-out add-on.' : 'We do not use advertising or analytics cookies on our other homeowner pages.') : m).replace('<h1>', '<style>main h2{font-size:24px;margin-top:1.5em}</style><h1>') }));
 for (const c of all) write(c.url + 'index.html', countyPage(c));
 // Counties we no longer serve: keep the old URLs working by sending visitors (and Google) to the hub.
 for (const r of DROPPED) for (const [name] of COUNTIES[r]) {

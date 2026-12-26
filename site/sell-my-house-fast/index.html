@@ -73,9 +73,9 @@ footer{background:#0b4f4f;color:#cfe5e3;border-top:3px solid var(--gold);padding
 <script>
 document.querySelectorAll('form.offer').forEach(f=>{const ok=f.querySelector('.ok'),btn=f.querySelector('button');
 f.addEventListener('submit',async e=>{e.preventDefault();const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
-const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;
+const d=Object.fromEntries(new FormData(f));d.sms_consent=!!d.sms_consent;btn.disabled=true;const u=new URLSearchParams(location.search);if(u.get('utm_source')==='facebook')d.notes=['FACEBOOK AD LEAD'+(u.get('utm_content')?': '+u.get('utm_content').slice(0,100):''),d.notes].filter(Boolean).join('\n');
 try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});if(!r.ok)throw 0;
-ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.gtag)gtag('event','generate_lead',{form:f.dataset.lead||'cash_offer'});}
+ok.innerHTML='<b>Got it, thank you.</b> Ryan will reach out shortly.';f.reset();if(window.fbq)fbq('track','Lead');if(window.gtag)gtag('event','generate_lead',{form:f.dataset.lead||'cash_offer'});}
 catch(_){ok.innerHTML='<b>Our form hit a snag.</b> <a href="sms:6153142897?&body='+encodeURIComponent((f.dataset.lead?'Partnership request':'Cash offer request')+'\nAddress: '+d.address+'\nPhone: '+d.phone)+'">Text your details to Ryan</a> or call (615) 314-2897.';}
 ok.classList.add('show');btn.disabled=false;});f.addEventListener('input',e=>e.target.classList.remove('bad'));});
 </script>
