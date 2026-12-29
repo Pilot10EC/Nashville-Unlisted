@@ -10,6 +10,7 @@ import { migrateAuctions, auctionPublic, auctionAdmin, auctionTick, auctionHealt
 import { alertEmail, alertSms, emailReady, sendEmail, sendSms, smsReady, normalizePhone, twilioSignatureValid, okToTextNow, SITE, API, DEALS, CONTACT_NAME, CONTACT_PHONE, BRAND, INVESTOR_BRAND } from './notify.js';
 import { adminRouter, esc, logActivity, digest } from './admin.js';
 import { migrateEmail, emailTick, emailAdmin, resendInbound } from './email-in.js';
+import { migrateMeta, metaIds, metaReady, metaTick } from './meta.js';
 import { callsAdmin, callsReady } from './calls.js';
 import { migrateSchedule, openSlots, book, ics, fmtWhen, fmtDay, fmtTime } from './schedule.js';
 
@@ -101,8 +102,8 @@ app.post('/api/leads/seller', express.json({ limit: '50kb' }), limit('lead', 10,
     if (lang) notes = ['SPANISH SPEAKER (came in on the Spanish page)', notes].filter(Boolean).join('\n');
     if (source === 'home visit request' && !clean(b.name, 100)) return res.status(400).json({ error: lang ? 'Por favor escriba su nombre.' : 'Please enter your name.' });
     const { rows: [s] } = await q(
-      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at, lang) values ($7,$1,$2,$3,$4,$5,$6, now(), $8) returning *`,
-      [address, phone, clean(b.name, 100), clean(b.email, 200), notes, yes(b.sms_consent), source, lang]);
+      `insert into sellers (source, address, phone, name, email, notes, sms_consent, next_followup_at, lang, meta_ids) values ($7,$1,$2,$3,$4,$5,$6, now(), $8, $9) returning *`,
+      [address, phone, clean(b.name, 100), clean(b.email, 200), notes, yes(b.sms_consent), source, lang, metaIds(b)]);
     res.json({ ok: true, id: s.id, texted: s.sms_consent && smsReady() });
     afterSellerSaved(s).catch(e => console.error(e));
   } catch (e) { console.error(e); res.status(500).json({ error: `Something went wrong. Please call or text ${CONTACT_NAME} at ${CONTACT_PHONE}.` }); }
@@ -357,7 +358,7 @@ app.get('/moses-app/manifest.json', (req, res) => res.type('application/manifest
   background_color: '#f3f6f6', theme_color: '#0f6b6b', icons: [192, 512].map(n => ({ src: `/moses-app/moses-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any maskable' })) }));
 app.get('/moses', (req, res) => res.redirect('/admin/app'));
 
-app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), calls: callsReady(), email: emailReady(), auctionVideo: auctionHealth().video }));
+app.get('/health', (req, res) => res.json({ ok: true, ai: aiReady(), sms: smsReady(), calls: callsReady(), meta: metaReady(), email: emailReady(), auctionVideo: auctionHealth().video }));
 auctionPublic(app, { page, dealHtml });
 const docUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 1 } });
 app.use('/admin', adminRouter({ upload, writeDealSheet, prepImage, aiReady, smsReady, emailReady, sendSms, sendEmail, dealHtml, page,
@@ -369,7 +370,7 @@ app.use('/post', membersRouter({ page, upload, prepImage, writeDealSheet, aiRead
 app.get('/', (req, res) => res.redirect(/^boaz\./i.test(req.hostname) ? '/admin' : SITE));
 
 const port = process.env.PORT || 10000;
-migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateSellerPortal).then(migrateAuctions).then(migrateEmail).then(() => {
+migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrateMoses).then(migrateSellerPortal).then(migrateAuctions).then(migrateEmail).then(migrateMeta).then(() => {
   app.listen(port, () => console.log('API listening on', port));
   setInterval(() => followUps().catch(e => console.error('followups', e)), 15 * 60e3).unref();
   setInterval(() => digest(sendEmail).catch(e => console.error('digest', e)), 15 * 60e3).unref();
@@ -377,5 +378,6 @@ migrate().then(migrateMembers).then(migrateSchedule).then(migrateTC).then(migrat
   setInterval(() => tcTick().catch(e => console.error('tc tick', e)), 15 * 60e3).unref();
   setTimeout(() => emailTick(), 20e3).unref();
   setInterval(() => emailTick(), 2 * 60e3).unref();
+  setInterval(() => metaTick().catch(e => console.error('meta tick', e)), 60e3).unref();
   setInterval(() => auctionTick().catch(e => console.error('auction tick', e)), 1000).unref();
 }).catch(e => { console.error('migration failed', e); process.exit(1); });

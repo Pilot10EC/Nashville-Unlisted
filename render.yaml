@@ -106,6 +106,9 @@ projects:
                 sync: false
               - key: TWILIO_FROM
                 sync: false
+              # Meta Conversions API token: reports Facebook lead stages (meta.js). Off when blank
+              - key: META_CAPI_TOKEN
+                sync: false
               # Live auction video (Cloudflare Stream) and phone relay (Cloudflare Realtime TURN)
               - key: CF_ACCOUNT_ID
                 sync: false

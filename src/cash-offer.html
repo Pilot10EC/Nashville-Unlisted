@@ -22,14 +22,14 @@
 <div class="card"><h3>3. You get a written offer</h3><p>If you accept, a licensed local title company handles the closing.</p></div></div>
 <p class="fine" style="margin-top:22px">We're investors, not your agent. We may buy the house ourselves or assign the contract to another buyer. We tell you this in writing before you sign.</p></div></section></main>
 <script>
-(()=>{const f=document.getElementById('adForm'),ok=f.querySelector('.ok'),btn=f.querySelector('button'),u=new URLSearchParams(location.search);
+(()=>{const f=document.getElementById('adForm'),ok=f.querySelector('.ok'),btn=f.querySelector('button'),u=new URLSearchParams(location.search),ck=n=>(document.cookie.match('(?:^|; )'+n+'=([^;]+)')||[])[1];
 f.addEventListener('input',e=>e.target.classList.remove('bad'));
 f.addEventListener('submit',async e=>{e.preventDefault();
 const bad=[...f.querySelectorAll('[required]')].find(i=>!i.value.trim()||(i.type==='tel'&&i.value.replace(/\D/g,'').length<10));if(bad){bad.classList.add('bad');bad.focus();return;}
 const d=Object.fromEntries(new FormData(f)),ad=['utm_campaign','utm_term','utm_content'].map(k=>u.get(k)).filter(Boolean).join(' / ').slice(0,200);
 const notes=[u.get('utm_source')==='facebook'?'FACEBOOK AD LEAD'+(ad?': '+ad:''):'Cash offer page','County: '+d.county,'Owner: '+d.owner,'Timeline: '+d.timeline].join('\n');
 btn.disabled=true;btn.textContent='Sending…';
-try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address:d.address,name:d.name,phone:d.phone,sms_consent:!!d.sms_consent,notes})});if(!r.ok)throw 0;
+try{const r=await fetch('https://nashville-unlisted-api.onrender.com/api/leads/seller',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({address:d.address,name:d.name,phone:d.phone,sms_consent:!!d.sms_consent,notes,meta:{fbclid:u.get('fbclid'),fbc:ck('_fbc'),fbp:ck('_fbp')}})});if(!r.ok)throw 0;
 ok.innerHTML='<b>Got it, thank you.</b> Ryan will call you, usually within one business day. Want to talk now? Call <a href="tel:6153142897">(615) 314-2897</a>.';f.reset();if(window.fbq)fbq('track','Lead');if(window.gtag)gtag('event','generate_lead',{form:'ad_landing_page'});}
 catch(_){ok.innerHTML='<b>Our form hit a snag.</b> Please call or text Ryan at <a href="tel:6153142897">(615) 314-2897</a>.';}
 ok.classList.add('show');btn.disabled=false;btn.textContent='Get my offer';});})();

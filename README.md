@@ -33,6 +33,9 @@ Boaz with the domain as their source. Add `?c=name` to a link or QR code to reco
   PDF templates (`tc-docs.js`, attorney review required), milestone updates, daily task email,
   and private portals for the title company and end buyer (`/tc/p/<token>`).
 - **Moses** (`/admin/moses`): AI assistant that searches Boaz and finds any record or file (`moses.js`).
+- **Facebook lead stages** (`meta.js`): when a lead from a Facebook or Instagram click moves to contacted, walkthrough set,
+  offer made, under contract or closed, Boaz tells Meta. It sends only Facebook's click and browser IDs, as the privacy
+  policy says. On when `META_CAPI_TOKEN` is set.
 - Optional env: `BUYER_ENTITY` (legal name printed on documents, default "Four Neighbors Home Buyers").
 - **Live auctions** (`/admin/auctions`, `auction.js`): online-only live auctions of assignment deals.
   Investors watch live video from the house and register and bid at `nashvilleunlisted.com/auction/<id>`
